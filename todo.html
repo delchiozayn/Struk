@@ -45,6 +45,11 @@
   .empty { text-align:center; color:var(--muted); font-size:14px; padding:30px 0; }
   .tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
   .tools button { font-size:13px; padding:7px 12px; background:#fff; border:1px solid var(--line); }
+  .tag.click { cursor:pointer; }
+  .tag.add { background:transparent; border:1px dashed #cbd0d6; }
+  .date-edit { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .date-edit input { flex:1 1 140px; width:auto; padding:6px 8px; }
+  .date-edit button { padding:6px 10px; font-size:13px; }
   .edit-input { width:100%; padding:6px 8px; border:1px solid var(--accent); border-radius:6px; font-size:15px; }
 </style>
 </head>
@@ -166,13 +171,15 @@ function render() {
     if (x.tenggat) {
       const cls = x.selesai ? '' : x.tenggat < t ? 'late' : x.tenggat === t ? 'today' : '';
       const lbl = !x.selesai && x.tenggat < t ? 'Terlambat · ' : x.tenggat === t ? 'Hari ini · ' : '';
-      tgl = `<span class="tag ${cls}">📅 ${lbl}${fmtTgl(x.tenggat)}</span>`;
+      tgl = `<span class="tag click ${cls}" data-a="tgl" title="Ubah tenggat">📅 ${lbl}${fmtTgl(x.tenggat)}</span>`;
+    } else {
+      tgl = `<span class="tag click add" data-a="tgl" title="Atur tenggat">📅 + Tenggat</span>`;
     }
     return `<li class="task p-${x.prioritas} ${x.selesai ? 'done' : ''}" data-id="${x.id}">
       <input type="checkbox" ${x.selesai ? 'checked' : ''} data-a="cek">
       <div class="body"><div class="title">${esc(x.judul)}</div>
         <div class="meta">${tgl}${x.kategori ? `<span class="tag">🏷️ ${esc(x.kategori)}</span>` : ''}<span class="tag">${x.prioritas}</span></div></div>
-      <div class="act"><button data-a="edit" title="Ubah">✏️</button><button data-a="hapus" title="Hapus">🗑️</button></div>
+      <div class="act"><button data-a="edit" title="Ubah judul">✏️</button><button data-a="tgl" title="Ubah tenggat">📅</button><button data-a="hapus" title="Hapus">🗑️</button></div>
     </li>`;
   }).join('');
 }
@@ -184,6 +191,31 @@ $('list').addEventListener('click', e => {
   if (!x) return;
   if (a === 'cek') { x.selesai = e.target.checked; save(); render(); }
   if (a === 'hapus') { tasks = tasks.filter(t => t !== x); save(); render(); }
+  if (a === 'tgl') {
+    if (li.querySelector('.date-edit')) return;
+    const box = document.createElement('div');
+    box.className = 'date-edit';
+    box.innerHTML = `<input type="date" value="${x.tenggat || ''}">
+      <button class="primary" data-d="simpan">Simpan</button>
+      ${x.tenggat ? '<button data-d="hapus">Hapus tenggat</button>' : ''}
+      <button data-d="batal">Batal</button>`;
+    li.querySelector('.body').appendChild(box);
+    const inp = box.querySelector('input');
+    inp.focus();
+    box.addEventListener('click', ev => {
+      const d = ev.target.dataset.d;
+      if (!d) return;
+      ev.stopPropagation();
+      if (d === 'simpan') x.tenggat = inp.value;
+      if (d === 'hapus') x.tenggat = '';
+      save(); render();
+    });
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { x.tenggat = inp.value; save(); render(); }
+      if (ev.key === 'Escape') render();
+    });
+    return;
+  }
   if (a === 'edit') {
     const title = li.querySelector('.title');
     title.innerHTML = `<input class="edit-input" value="${esc(x.judul)}">`;
