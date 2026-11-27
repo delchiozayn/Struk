@@ -129,12 +129,13 @@
         <summary class="ket">Pengaturan lain</summary>
         <div class="row">
           <div><label>Kertas maju setelah cetak</label>
-            <select id="pFeed"><option value="1">1 baris</option><option value="3">3 baris</option><option value="5">5 baris</option></select></div>
+            <select id="pFeed"><option value="80">10 mm</option><option value="120">15 mm</option><option value="160">20 mm</option><option value="200">25 mm</option></select></div>
           <div><label>Kecepatan kirim</label>
             <select id="pChunk"><option value="20">Paling aman</option><option value="100">Normal</option><option value="180">Cepat</option></select></div>
         </div>
         <label class="chk"><input type="checkbox" id="pCut"> Potong kertas otomatis (printer dengan auto-cutter)</label>
-        <div class="ket" style="margin-top:6px">Kalau hasil cetak bergaris putus-putus atau ada bagian yang hilang, pilih <b>Kecepatan kirim: Paling aman</b>.</div>
+        <div class="ket" style="margin-top:6px">Baris terakhir tertinggal di dalam printer? Pilih <b>Kertas maju</b> yang lebih panjang.
+          Ada bagian yang hilang atau bergeser di tengah? Pilih <b>Kecepatan kirim: Paling aman</b>. Tunggu tulisan <b>selesai mencetak</b> sebelum menutup halaman.</div>
       </details>
       <div class="aksi">
         <button type="button" class="btn cetak" id="btnLangsung" onclick="cetak()" disabled>⚡ Cetak</button>
@@ -673,9 +674,10 @@ const DOTS = { "58": 384, "80": 576 };
 
 /* ===== pengaturan (tersimpan di browser) ===== */
 const KUNCI = "cetakGambar.v1";
-const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", autoCrop: true, pFeed: "3", pChunk: "100", pCut: false };
+const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", autoCrop: true, pFeed: "160", pChunk: "100", pCut: false };
 let S = { ...S0 };
 try { S = { ...S0, ...JSON.parse(localStorage.getItem(KUNCI) || "{}") }; } catch (e) {}
+if (!["80", "120", "160", "200"].includes(S.pFeed)) S.pFeed = S0.pFeed;   // dulu dalam "baris"
 const simpanS = () => { try { localStorage.setItem(KUNCI, JSON.stringify(S)); } catch (e) {} };
 
 function tandaiPilihan() {
@@ -772,21 +774,26 @@ function simpanPng() {
   c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "struk-dari-gambar.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, "image/png");
 }
 
-/* ===== ESC/POS: gambar raster GS v 0 per 96 baris ===== */
+/* ===== ESC/POS: gambar raster GS v 0 per pita 24 baris =====
+   Pita kecil: kalau ada gangguan, yang hilang paling banyak 3 mm, dan buffer printer murah tidak penuh.
+   Setelah gambar: kertas maju dengan ESC J (dalam titik, tidak bergantung jarak baris printer)
+   supaya baris terakhir keluar melewati gigi sobek. */
+const PITA = 24;
 function keEscPos(R, o) {
-  const wB = R.width >> 3, b = [];
+  const wB = R.width >> 3, b = [], tinggi = R.height + 16;   // +2 mm ruang putih di bawah isi
   for (let s = 0; s < o.salinan; s++) {
     b.push(0x1B, 0x40, 0x1B, 0x61, 0);
-    for (let y = 0; y < R.height; y += 96) {
-      const n = Math.min(96, R.height - y);
+    for (let y = 0; y < tinggi; y += PITA) {
+      const n = Math.min(PITA, tinggi - y);
       b.push(0x1D, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8);
       for (let yy = y; yy < y + n; yy++) for (let xb = 0; xb < wB; xb++) {
+        if (yy >= R.height) { b.push(0); continue; }
         let v = 0; const o0 = yy * R.width + xb * 8;
         for (let k = 0; k < 8; k++) if (R.bits[o0 + k]) v |= 0x80 >> k;
         b.push(v);
       }
     }
-    b.push(0x1B, 0x64, o.feed);
+    let f = o.feed; while (f > 0) { const k = Math.min(255, f); b.push(0x1B, 0x4A, k); f -= k; }
     if (o.potong) b.push(0x1D, 0x56, 0x42, 0);
   }
   return new Uint8Array(b);
@@ -800,7 +807,9 @@ async function cetak() {
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
     await kirim(keEscPos(HASIL, { salinan: +$("salinan").value, feed: +S.pFeed, potong: S.pCut }), f => isi.style.width = Math.round(f * 100) + "%");
-    isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
+    isi.style.width = "100%"; statusPrinter(`Menunggu printer selesai…`, "busy");
+    await tidur(1500 + HASIL.height * 2 * (+$("salinan").value));   // beri waktu printer menghabiskan antrean
+    P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
   } catch (e) {
     P.sibuk = false; statusPrinter(`Terhubung: ${P.nama}`, "on");
     info("Gagal mencetak: " + esc(e.message) + "<br>Coba ubah <b>Kecepatan kirim</b> ke <b>Paling aman</b>, atau hubungkan ulang printer.");
@@ -887,10 +896,12 @@ async function kirim(bytes, onProg) {
   if (!P.dev.gatt.connected || !P.ch) await sambungBLE(P.dev);
   const size = +$("pChunk").value, jeda = 8;
   for (let i = 0; i < bytes.length; i += size) {
-    const part = bytes.slice(i, i + size);
+    const part = bytes.slice(i, i + size), akhir = i + size >= bytes.length;
     for (let coba = 0; ; coba++) {
       try {
-        if (P.tanpaRespon && P.ch.writeValueWithoutResponse) await P.ch.writeValueWithoutResponse(part);
+        // potongan terakhir dikirim dengan konfirmasi bila bisa: selesai = semua data benar-benar sudah sampai di printer
+        if (akhir && P.ch.properties && P.ch.properties.write && P.ch.writeValueWithResponse) await P.ch.writeValueWithResponse(part);
+        else if (P.tanpaRespon && P.ch.writeValueWithoutResponse) await P.ch.writeValueWithoutResponse(part);
         else if (P.ch.writeValueWithResponse) await P.ch.writeValueWithResponse(part);
         else await P.ch.writeValue(part);
         break;
