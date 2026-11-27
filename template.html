@@ -129,6 +129,20 @@ Telp. 0812-3456-7890</textarea>
     </div>
   </div>
 
+  <div class="blok" id="blokResto" style="display:none">
+    <div class="judul">Info meja (restoran)</div>
+    <div class="row">
+      <div><label>Table</label><input id="rMeja" value="12"></div>
+      <div><label>Purpose</label><input id="rPurpose" list="listPurpose" value="Dine In">
+        <datalist id="listPurpose"><option value="Dine In"><option value="DINE IN"><option value="Take Away"><option value="TAKE AWAY"><option value="Delivery"></datalist></div>
+    </div>
+    <div class="row">
+      <div><label>Pax (jumlah tamu)</label><input type="number" id="rPax" value="2" min="0"></div>
+      <div><label>Time In (menit sebelumnya)</label><input type="number" id="rTimeIn" value="0" min="0"></div>
+    </div>
+    <div class="ket" style="margin-top:6px">Kosongkan Table/Purpose, atau isi 0 pada Pax/Time In, untuk menyembunyikan barisnya. Cashier diambil dari isian Kasir.</div>
+  </div>
+
   <div class="blok">
     <div class="judul">Barang</div>
     <div class="brg ket"><span>Nama</span><span>Qty</span><span>Harga</span><span></span></div>
@@ -140,11 +154,19 @@ Telp. 0812-3456-7890</textarea>
     <div class="judul">Pembayaran</div>
     <div class="row">
       <div><label>Diskon (Rp)</label><input type="number" id="diskon" value="0"></div>
-      <div><label>Pajak (%)</label><input type="number" id="pajak" value="0"></div>
+      <div><label id="lblPajak">Pajak (%)</label><input type="number" id="pajak" value="0" step="0.1"></div>
     </div>
+    <div class="row" id="barisResto" style="display:none">
+      <div><label>Service charge / SC (%)</label><input type="number" id="rSC" value="5" step="0.1"></div>
+      <div><label>Pembulatan Grand Total</label>
+        <select id="rBulat"><option value="0">Tidak dibulatkan</option><option value="100">Ratusan terdekat</option><option value="100up">Ratusan ke atas</option><option value="1000">Ribuan terdekat</option></select></div>
+    </div>
+    <div id="wadahStatus" style="display:none"><label>Baris di bawah Grand Total</label>
+      <select id="rStatus"><option value="metode">Metode bayar &amp; jumlah (mis. QR BCA : 362.670)</option><option value="notpaid">--- NOT PAID ---</option><option value="none">Tidak ada</option></select></div>
     <div class="row" id="barisBayar">
       <div><label>Metode</label>
-        <select id="metode"><option>Tunai</option><option>Non Tunai</option><option>QRIS</option><option>Transfer</option><option>Debit</option></select></div>
+        <input id="metode" list="listMetode" value="Tunai">
+        <datalist id="listMetode"><option value="Tunai"><option value="Non Tunai"><option value="QRIS"><option value="QR BCA"><option value="Debit BCA"><option value="Transfer"><option value="Kartu Kredit"></datalist></div>
       <div><label>Dibayar (Rp, 0 = pas)</label><input type="number" id="bayar" value="100000"></div>
     </div>
     <label>Pesan penutup</label><textarea id="footer">Terima kasih atas kunjungan Anda</textarea>
@@ -301,7 +323,7 @@ function siapkanLogo(src, ambang, potong) {
 }
 
 /* ---------- dokumen struk ----------
-   Isi: string (satu baris teks, sudah selebar N karakter) | {raster: bitmap} | {feed: titik} */
+   Isi: string (satu baris teks, sudah selebar N karakter) | {teks, tinggi: 2} (huruf 2x lebih tinggi) | {raster: bitmap} | {feed: titik} */
 function asciiAman(s) {
   return String(s).replace(/[×✕]/g, "x").replace(/[–—]/g, "-").replace(/[·•]/g, ".").replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
     .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7E]/g, "?");
@@ -315,6 +337,11 @@ function dokumenKeEscPos(dok, o) {
     raw(ESC, 0x40, ESC, 0x4D, fontB ? 1 : 0, ESC, 0x33, sel.lh);
     for (const it of dok) {
       if (typeof it === "string") { raw(ESC, 0x61, 0); for (const ch of asciiAman(it.replace(/\s+$/, ""))) b.push(ch.charCodeAt(0)); raw(0x0A); }
+      else if (it.teks !== undefined) {   // GS ! 0x01 = tinggi 2x, lebar tetap
+        raw(ESC, 0x33, sel.lh + sel.h, ESC, 0x61, 0, GS, 0x21, 0x01);
+        for (const ch of asciiAman(String(it.teks).replace(/\s+$/, ""))) b.push(ch.charCodeAt(0));
+        raw(0x0A, GS, 0x21, 0x00, ESC, 0x33, sel.lh);
+      }
       else if (it.raster) {
         const { bits, wB, h } = it.raster; raw(ESC, 0x61, 0);
         for (let y = 0; y < h; y += 96) { const n = Math.min(96, h - y); raw(GS, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8); for (let k = y * wB; k < (y + n) * wB; k++) b.push(bits[k]); }
@@ -330,7 +357,7 @@ function dokumenKeEscPos(dok, o) {
 function dokumenKeKanvas(dok, o) {
   const dots = o.dots, sel = SEL(!!o.fontB);
   let H = 12;
-  dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.raster ? it.raster.h : it.feed || 0; });
+  dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.teks !== undefined ? sel.lh + sel.h : it.raster ? it.raster.h : it.feed || 0; });
   H += sel.lh * 2;
   const c = document.createElement("canvas"); c.width = dots; c.height = H;
   const x = c.getContext("2d");
@@ -342,6 +369,11 @@ function dokumenKeKanvas(dok, o) {
       const t = asciiAman(it);
       for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
       y += sel.lh;
+    } else if (it.teks !== undefined) {
+      const t = asciiAman(it.teks);
+      x.save(); x.translate(0, y); x.scale(1, 2);
+      for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, sel.h * 0.8, sel.w + 0.5);
+      x.restore(); y += sel.lh + sel.h;
     } else if (it.raster) {
       const { bits, wB, h } = it.raster, d = x.getImageData(0, y, dots, h), p = d.data;
       for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < dots; xx++) if (bits[yy * wB + (xx >> 3)] & (0x80 >> (xx & 7))) { const k = (yy * dots + xx) * 4; p[k] = p[k + 1] = p[k + 2] = 0; }
@@ -392,8 +424,11 @@ let logoAsli = "", logoSiap = "", gaya = "standar";
 const DESAIN = [
   { id: "standar", nama: "Standar – nama barang di atas, qty × harga di bawah" },
   { id: "tabel", nama: "Tabel – Item · Harga · Qty · Jumlah" },
-  { id: "aplikasi", nama: "Aplikasi Kasir – label kiri, nilai kanan" }
+  { id: "aplikasi", nama: "Aplikasi Kasir – label kiri, nilai kanan" },
+  { id: "resto", nama: "Restoran – menu di atas, qty @harga di bawah" },
+  { id: "resto2", nama: "Restoran ringkas – judul besar, qty · menu · harga" }
 ];
+const RESTO = g => g === "resto" || g === "resto2";
 $("gayaSel").innerHTML = DESAIN.map(d => `<option value="${d.id}">${d.nama}</option>`).join("");
 $("garis").innerHTML = opsiHTML(OPSI_GARIS, "-");
 $("tglFormat").innerHTML = opsiHTML(OPSI_TGL, "dd/mm/yyyy");
@@ -435,13 +470,47 @@ function hitung() {
   const bayar = (+$("bayar").value || 0) > 0 ? +$("bayar").value : total;
   return { sub, diskon, pj, pajak, total, bayar, kembali: Math.max(0, bayar - total) };
 }
-function waktu() {
-  const d = ($("tglMode").value === "manual" && $("tanggal").value) ? new Date($("tanggal").value) : new Date();
-  return [fmtTanggal(d, $("tglFormat").value), fmtJam(d, $("jamFormat").value)].filter(Boolean).join(" ");
+function tanggalObj() { return ($("tglMode").value === "manual" && $("tanggal").value) ? new Date($("tanggal").value) : new Date(); }
+function fmtWaktu(d) { return [fmtTanggal(d, $("tglFormat").value), fmtJam(d, $("jamFormat").value)].filter(Boolean).join(" "); }
+function waktu() { return fmtWaktu(tanggalObj()); }
+/* restoran: SC dari (subtotal - diskon), PB1 dari (subtotal - diskon + SC), lalu pembulatan */
+function hitungResto() {
+  const sub = items.reduce((s, it) => s + it.qty * it.harga, 0), diskon = +$("diskon").value || 0, dasar = sub - diskon;
+  const sc = Math.round(dasar * (+$("rSC").value || 0) / 100), pb1 = Math.round((dasar + sc) * (+$("pajak").value || 0) / 100);
+  let total = dasar + sc + pb1;
+  const m = $("rBulat").value;
+  if (m === "100") total = Math.round(total / 100) * 100; else if (m === "100up") total = Math.ceil(total / 100) * 100; else if (m === "1000") total = Math.round(total / 1000) * 1000;
+  const bayar = (+$("bayar").value || 0) > 0 ? +$("bayar").value : total;
+  return { sub, diskon, sc, pb1, total, bayar, kembali: Math.max(0, bayar - total) };
+}
+/* judul besar & tebal (huruf sans, sebagai gambar) untuk desain Restoran ringkas */
+function judulBesar(teks, dots, rata) {
+  teks = String(teks || "").trim(); if (!teks) return null;
+  const c = document.createElement("canvas"), x = c.getContext("2d"), maxW = Math.round(dots * 0.92);
+  const huruf = s => `900 ${s}px "Arial Black", "Helvetica Neue", Arial, Helvetica, sans-serif`;
+  const ukur = (t, s) => { x.font = huruf(s); return x.measureText(t).width; };
+  const muat = t => { let s = 96; while (s > 20 && ukur(t, s) > maxW) s -= 2; return s; };
+  let baris = [teks], s = muat(teks);
+  const kata = teks.split(/\s+/);
+  if (s < 56 && kata.length > 1) {   // nama panjang: jadikan 2 baris supaya tetap besar
+    let terbaik = null;
+    for (let i = 1; i < kata.length; i++) { const a = kata.slice(0, i).join(" "), b = kata.slice(i).join(" "), u = Math.min(muat(a), muat(b)); if (!terbaik || u > terbaik.u) terbaik = { a, b, u }; }
+    if (terbaik.u > s) { baris = [terbaik.a, terbaik.b]; s = terbaik.u; }
+  }
+  x.font = huruf(s);
+  const m = x.measureText("HÅgj"), naik = Math.ceil(m.actualBoundingBoxAscent || s * 0.8), turun = Math.ceil(m.actualBoundingBoxDescent || s * 0.2);
+  const tCap = Math.ceil(x.measureText("H").actualBoundingBoxAscent || s * 0.72), jarak = Math.round(s * 0.12);
+  const tinggiBaris = tCap + turun, H = baris.length * tinggiBaris + (baris.length - 1) * jarak + 4;
+  c.width = dots; c.height = H; x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H); x.fillStyle = "#000"; x.font = huruf(s); x.textBaseline = "alphabetic";
+  baris.forEach((t, i) => { const w = x.measureText(t).width; x.fillText(t, geser(rata, Math.ceil(w), dots), 2 + tCap + i * (tinggiBaris + jarak)); });
+  const p = x.getImageData(0, 0, dots, H).data, bm = bitmap(dots, H);
+  for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < dots; xx++) if (p[(yy * dots + xx) * 4] < 128) titik(bm, xx, yy);
+  return bm;
 }
 function barisStruk(w) {
   const L = [], G = garisTeks($("garis").value, w), H = hitung(), aH = $("alignHeader").value;
-  rataTeks($("namaToko").value, w, aH).forEach(l => L.push(l));
+  if (gaya === "resto2") { if (!logoSiap && $("namaToko").value.trim()) { L.push({ judul: $("namaToko").value }); L.push(""); } }
+  else rataTeks($("namaToko").value, w, aH).forEach(l => L.push(l));
   $("alamat").value.split("\n").forEach(l => L.push(...rataTeks(l, w, aH)));
   const KV = (k, v) => L.push(...kiriKanan(k, v, w));
   const no = $("noStruk").value.trim(), kasir = $("kasir").value.trim(), wkt = waktu();
@@ -493,6 +562,47 @@ function barisStruk(w) {
     R("Penjualan", t(H.sub)); if (H.diskon) R("Diskon", "-" + t(H.diskon)); if (H.pajak) R("Pajak", t(H.pajak)); R("Total", t(H.total));
     L.push(G);
   }
+  if (RESTO(gaya)) {
+    const R = hitungResto(), t = n => Math.round(n).toLocaleString("id-ID");
+    const info = (k, v) => { const pre = k.padEnd(10) + ": "; bungkus(v, Math.max(4, w - pre.length)).forEach((l, i) => L.push((i ? ulang(" ", pre.length) : pre) + l)); };
+    L.push(G);
+    const d = tanggalObj(), ti = +$("rTimeIn").value || 0;
+    if (wkt) info("Date", wkt);
+    if (ti > 0) info("Time In", fmtWaktu(new Date(d.getTime() - ti * 60000)));
+    if ($("rMeja").value.trim()) info("Table", $("rMeja").value.trim());
+    if ($("rPurpose").value.trim()) info("Purpose", $("rPurpose").value.trim());
+    if (+$("rPax").value > 0) info("Pax", String(+$("rPax").value));
+    if (kasir) info("Cashier", kasir);
+    L.push(G);
+    // lebar kolom angka (rata kanan di tepi kertas)
+    const angka = [R.sub, R.sc, R.pb1, R.total, R.bayar, R.kembali, ...items.map(it => it.qty * it.harga)].map(n => t(n).length + 1);
+    const wv = Math.min(Math.max(9, ...angka), Math.floor(w / 2));
+    if (gaya === "resto") items.forEach(it => {
+      L.push(...bungkus(it.nama, w));
+      const a = (String(it.qty) + "x").padEnd(6) + "@" + t(it.harga), v = t(it.qty * it.harga);   // spasi dipertahankan
+      if (a.length + 1 + v.length <= w) L.push(a + ulang(" ", w - a.length - v.length) + v); else { L.push(a); L.push(v.padStart(w)); }
+    });
+    else items.forEach(it => {
+      const q = String(it.qty).padEnd(4), wn = Math.max(6, w - 4 - wv);
+      bungkus(it.nama, wn).forEach((l, i) => L.push(i === 0 ? (q + l).padEnd(w - wv) + t(it.qty * it.harga).padStart(wv) : "    " + l));
+    });
+    L.push(G);
+    const jml = items.reduce((s, it) => s + (+it.qty || 0), 0);
+    L.push(`${jml} ${jml === 1 ? "item" : "items"}`);
+    if (gaya === "resto") L.push("");
+    const S = (k, v) => L.push(((k + " :").padStart(w - wv) + v.padStart(wv)).slice(-w));   // label rata kanan sampai " :", angka rata kanan
+    S("Subtotal", t(R.sub));
+    if (R.diskon) S("Discount", "-" + t(R.diskon));
+    if (R.sc) S("SC", t(R.sc));
+    if (R.pb1) S("PB1", t(R.pb1));
+    const mulai = Math.max(0, w - wv - 16);
+    if ($("garis").value) L.push(ulang(" ", mulai) + garisTeks($("garis").value, w - mulai));
+    L.push({ teks: (("Grand Total :").padStart(w - wv) + t(R.total).padStart(wv)).slice(-w), tinggi: 2 });
+    const st = $("rStatus").value;
+    if (st === "metode") { L.push(""); S($("metode").value.trim() || "Bayar", t(R.bayar)); if (R.kembali) S("Kembali", t(R.kembali)); }
+    if (st === "notpaid") { L.push(""); L.push(...rataTeks("--- NOT PAID ---", w, "center")); }
+    if (gaya === "resto" && $("footer").value.trim()) L.push(G);
+  }
   if ($("footer").value.trim()) $("footer").value.split("\n").forEach(l => L.push(...rataTeks(l, w, "center")));
   return L;
 }
@@ -500,7 +610,10 @@ async function buatDokumen() {
   const dots = DOTS[$("ukuran").value] || 384, fontB = false, w = kolomPrinter(dots, fontB);
   const dok = [];
   if (logoSiap) { dok.push({ raster: await rasterGambar(logoSiap, +$("logoLebar").value, $("alignHeader").value, 128, dots) }); dok.push({ feed: 8 }); }
-  barisStruk(w).forEach(l => dok.push(l));
+  barisStruk(w).forEach(l => {
+    if (l && l.judul !== undefined) { const bm = judulBesar(l.judul, dots, $("alignHeader").value); if (bm) { dok.push({ raster: bm }); dok.push({ feed: 6 }); } }
+    else dok.push(l);
+  });
   return { dok, dots, fontB, w };
 }
 
@@ -512,6 +625,10 @@ function perbarui() {
     $("wadahTanggal").style.display = $("tglMode").value === "manual" ? "block" : "none";
     $("opsiTabel").style.display = gaya === "tabel" ? "block" : "none";
     $("barisBayar").style.display = gaya === "tabel" ? "none" : "flex";
+    $("blokResto").style.display = RESTO(gaya) ? "block" : "none";
+    $("barisResto").style.display = RESTO(gaya) ? "flex" : "none";
+    $("wadahStatus").style.display = RESTO(gaya) ? "block" : "none";
+    $("lblPajak").textContent = RESTO(gaya) ? "PB1 / pajak resto (%)" : "Pajak (%)";
     document.querySelectorAll(".opt[data-uk]").forEach(b => b.classList.toggle("on", b.dataset.uk === $("ukuran").value));
     const { dok, dots, fontB, w } = await buatDokumen();
     const c = dokumenKeKanvas(dok, { dots, fontB }), out = $("pratinjau");
@@ -523,7 +640,19 @@ function perbarui() {
 }
 document.querySelector(".wrap").addEventListener("input", e => { if (!["profilNama", "fileProfil", "logo"].includes(e.target.id) && !e.target.dataset.k) perbarui(); });
 $("logoAmbang").addEventListener("change", siapLogo);
-$("gayaSel").addEventListener("change", () => { gaya = $("gayaSel").value; setParam("gaya", gaya); perbarui(); });
+$("gayaSel").addEventListener("change", () => {
+  gaya = $("gayaSel").value; setParam("gaya", gaya);
+  if (RESTO(gaya)) {   // setelan awal yang umum di struk restoran (bisa diubah lagi)
+    if (!(+$("pajak").value)) $("pajak").value = 10;
+    if ($("rSC").value === "") $("rSC").value = 5;
+    $("tglFormat").value = "dd-mm-yyyy"; $("jamFormat").value = "hm"; $("bayar").value = 0;
+    $("rStatus").value = gaya === "resto2" ? "notpaid" : "metode";
+    if (gaya === "resto2" && !(+$("rTimeIn").value)) $("rTimeIn").value = 30;
+    if (gaya === "resto") $("rTimeIn").value = 0;
+    if (gaya === "resto" && $("footer").value.trim() === "Terima kasih atas kunjungan Anda") $("footer").value = "- Terimakasih Atas Kunjungan Anda -";
+  }
+  perbarui();
+});
 function pilihUkuran(u) { $("ukuran").value = u; setParam("ukuran", u); perbarui(); }
 function setParam(k, v) { try { const q = new URLSearchParams(location.search); q.set(k, v); history.replaceState(null, "", location.pathname + "?" + q); } catch (e) {} }
 setInterval(() => { if ($("tglMode").value === "auto") perbarui(); }, 30000);
