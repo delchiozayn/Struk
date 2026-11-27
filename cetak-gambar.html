@@ -169,6 +169,7 @@
     thr: 0.5,         // ambang hitam setelah normalisasi (lebih kecil = lebih tebal)
     tebal: 'auto',    // 'auto' = garis huruf yang < 2 titik ditebalkan 1 titik; 0 = mati; 1 = selalu
     inkLum: 200,      // piksel lebih gelap dari ini dianggap tinta (untuk analisis tata letak)
+    faintLum: 240,    // garis pemisah abu-abu muda (titik-titik/putus-putus) dicari sampai kecerahan ini
     paperLum: 245,    // piksel kertas (untuk deteksi kartu struk)
     autoCrop: true,
     crop: null,       // {x0,y0,x1,y1} potong manual (opsional)
@@ -305,18 +306,71 @@
       }
     }
     Hm = median(bands.filter(b => b.h >= 5 && !isRule(b)).map(b => b.h)) || Hm;
+    // buang sisa tulisan yang terpotong di tepi atas/bawah gambar (bagian layar sebelumnya)
+    bands = bands.filter(b => isRule(b) || !((b.top <= by0 + 1 || b.bot >= by1 - 1) && b.h < 0.9 * Hm));
+
+    // Garis pemisah abu-abu muda (lebih terang dari ambang tinta) di area tanpa teks:
+    // titik-titik / putus-putus / garis tipis yang sering dipakai aplikasi kasir.
+    const FT = o.faintLum, fRow = new Int32Array(by1 - by0 + 1);
+    for (let y = by0; y <= by1; y++) { let c = 0; const off = y * W; for (let x = bx0; x <= bx1; x++) if (L[off + x] < FT) c++; fRow[y - by0] = c; }
+    for (const [a, c] of runsOf(fRow, 0)) {
+      const top = by0 + a, bot = by0 + c, h = bot - top + 1;
+      if (h > Math.max(4, 0.3 * Hm)) continue;
+      const jarak = Math.max(3, Math.round(0.4 * Hm));
+      if (bands.some(b => b.top <= bot + jarak && b.bot >= top - jarak)) continue;   // bayangan/tepi teks atau garis yang sudah ada
+      const p = new Int32Array(bw);
+      for (let y = top; y <= bot; y++) { const off = y * W; for (let x = bx0; x <= bx1; x++) if (L[off + x] < FT) p[x - bx0]++; }
+      const rr = runsOf(p, 0).map(([u, v]) => [u + bx0, v + bx0]);
+      if (!rr.length) continue;
+      const x0 = rr[0][0], x1 = rr[rr.length - 1][1], ext = x1 - x0 + 1, ink = rr.reduce((t, q) => t + q[1] - q[0] + 1, 0);
+      if (ext < 0.2 * bw) continue;
+      const lens = rr.map(q => q[1] - q[0] + 1), gaps = rr.slice(1).map((q, i) => q[0] - rr[i][1] - 1);
+      const cv = v => { const m = v.reduce((t, q) => t + q, 0) / v.length, sd = Math.sqrt(v.reduce((t, q) => t + (q - m) ** 2, 0) / v.length); return m ? sd / m : 0; };
+      const lurus = ink >= 0.85 * ext && rr.length <= 4;
+      const putus = rr.length >= 6 && cv(lens) < 0.6 && cv(gaps) < 0.7 && ink >= 0.2 * ext && median(gaps) <= 2 * Hm;   // bukan bintik acak
+      if (!lurus && !putus) continue;
+      bands.push({ top, bot, h, ink, runs: rr, x0, x1, kind: 'rule', dashed: putus, faint: true });
+    }
+    bands.sort((u, v) => u.top - v.top);
+
+    // Pita tinggi yang sebenarnya teks: tiap kolom dipecah jadi baris-baris. Gagal → tetap gambar.
+    function cobaBlok(b) {
+      const cols = runsOf(b.prof, Math.round(0.9 * Hm)).map(([a, c]) => [a + bx0, c + bx0]);
+      const out = [];
+      for (const [a, c] of cols) {
+        const rp = new Int32Array(b.h);
+        for (let y = b.top; y <= b.bot; y++) { const off = y * W; let n = 0; for (let x = a; x <= c; x++) if (L[off + x] < T) n++; rp[y - b.top] = n; }
+        const rr = runsOf(rp, Math.max(1, Math.round(0.15 * Hm))).filter(([u, v]) => { let n = 0; for (let k = u; k <= v; k++) n += rp[k]; return n >= 4; });
+        if (!rr.length) continue;
+        const lines = [];
+        for (const [u, v] of rr) {
+          const h = v - u + 1; if (h > 2.4 * Hm) return null;
+          let x0 = c, x1 = a, ink = 0;
+          for (let y = b.top + u; y <= b.top + v; y++) { const off = y * W; for (let x = a; x <= c; x++) if (L[off + x] < T) { ink++; if (x < x0) x0 = x; if (x > x1) x1 = x; } }
+          if (ink / ((x1 - x0 + 1) * h) > 0.55 && (x1 - x0) > 2 * h) return null;
+          lines.push({ top: b.top + u, bot: b.top + v, x0, x1 });
+        }
+        out.push({ a, b: c, top: lines[0].top, bot: lines[lines.length - 1].bot, lines, words: [[a, c]] });
+      }
+      return out.length && (out.length >= 2 || out[0].lines.length >= 2) ? out : null;
+    }
 
     for (const b of bands) {
+      if (b.faint) continue;
       if (isRule(b)) { b.kind = 'rule'; b.dashed = b.runs.length >= 6; continue; }
       const segs = runsOf(b.prof, Math.round(0.9 * Hm)).map(([a, c]) => [a + bx0, c + bx0]);
       const w = b.x1 - b.x0 + 1;
       const dens = b.ink / (w * b.h);
-      if (b.h > 2.4 * Hm || (dens > 0.55 && w > 2 * b.h)) { b.kind = 'pic'; continue; }
+      if (b.h > 2.4 * Hm || (dens > 0.55 && w > 2 * b.h && b.h > 1.5 * Hm)) {   // tinggi, atau blok penuh (tombol/QR), bukan teks tebal
+        const bk = dens <= 0.5 ? cobaBlok(b) : null;
+        if (bk) { b.kind = 'blok'; b.segs = bk; } else b.kind = 'pic';
+        continue;
+      }
       b.kind = 'text';
     }
     for (let k = 1; k < bands.length; k++) {
       const p = bands[k - 1], b = bands[k];
-      if (p.kind === 'rule' || b.kind === 'rule' || (p.kind !== 'pic' && b.kind !== 'pic')) continue;
+      if (p.kind !== 'pic' || b.kind !== 'pic') continue;
       const ov = Math.min(p.x1, b.x1) - Math.max(p.x0, b.x0), wmin = Math.min(p.x1 - p.x0, b.x1 - b.x0);
       if (b.top - p.bot - 1 <= 0.6 * Hm && ov >= 0.8 * wmin) {
         p.bot = b.bot; fill(p); p.kind = 'pic'; bands.splice(k, 1); k--;
@@ -339,7 +393,7 @@
 
   // ------------------------------------------- 3. jangkar (rata kiri/kanan/tengah)
   function anchors(A) {
-    const text = A.bands.filter(b => b.kind === 'text');
+    const text = A.bands.filter(b => b.kind === 'text' || b.kind === 'blok');
     let CL = Infinity, CR = -Infinity;
     for (const b of A.bands) if (b.kind !== 'rule') { CL = Math.min(CL, b.x0); CR = Math.max(CR, b.x1); }
     const tol = Math.max(4, 0.35 * A.Hm), mid = (CL + CR) / 2;
@@ -425,6 +479,29 @@
         pic.y = y; items.push(pic); pic.h = Math.round((b.bot - b.top + 1) * sc);
         y += pic.h; prevBot = b.bot; continue;
       }
+      if (b.kind === 'blok') {
+        // Kolom-kolom bertumpuk (mis. nama barang + "Rp38.000 x 2" di kiri, harga di kanan):
+        // tiap kolom diletakkan di jangkarnya, lalu digeser turun bila menabrak kolom lain.
+        y += vgap(b);
+        const placed = []; let bawah = 0;
+        for (const q of b.segs) {
+          const wsrc = q.b - q.a + 1, sc = Math.min(s, Wd / wsrc), w = Math.round(wsrc * sc);
+          let x = q.anc === 'L' ? mapX(q.ax) : q.anc === 'R' ? mapX(q.ax) - w : mapX(q.ax) - w / 2;
+          x = Math.round(Math.max(0, Math.min(Wd - w, x)));
+          const boxes = q.lines.map(l => ({ x0: x + (l.x0 - q.a) * sc, x1: x + (l.x1 - q.a + 1) * sc, y0: (l.top - q.top) * sc, y1: (l.bot - q.top + 1) * sc }));
+          let dy = Math.round((q.top - b.top) * s);
+          for (let k = 0; k < 60; k++) {
+            let geser = 0;
+            for (const B of boxes) for (const Q of placed)
+              if (B.x0 < Q.x1 + mg && B.x1 + mg > Q.x0 && dy + B.y0 < Q.y1 + 2 && dy + B.y1 + 2 > Q.y0) geser = Math.max(geser, Math.ceil(Q.y1 + 2 - B.y0 - dy));
+            if (!geser) break; dy += geser;
+          }
+          for (const B of boxes) placed.push({ x0: B.x0, x1: B.x1, y0: dy + B.y0, y1: dy + B.y1 });
+          items.push({ t: 'txt', band: b, sx0: q.a, sx1: q.b, sy0: q.top, sy1: q.bot, sc, x, y: y + dy });
+          bawah = Math.max(bawah, dy + Math.round((q.bot - q.top + 1) * sc));
+        }
+        y += bawah; prevBot = b.bot; continue;
+      }
       // teks
       const segs = b.segs.map(q => { const w = Math.round((q.b - q.a + 1) * s); return q.col ? { q, w, anc: 'L', pos: colPos(q, w), fixed: true } : { q, w, anc: q.anc, pos: mapX(q.ax) }; });
       const lines = [];
@@ -440,13 +517,20 @@
           const x = first.anc === 'R' ? Wd - w : first.anc === 'C' ? Math.round((Wd - w) / 2) : 0;
           lines.push([{ g: first, x, a: first.q.a, b: first.q.b, sc }]);
         }
-        else { // bungkus per kata
-          let cur = null; const chunks = [];
-          for (const wd of first.q.words) {
-            if (!cur) { cur = [wd[0], wd[1]]; continue; }
-            if ((wd[1] - cur[0] + 1) * s <= Wd) cur[1] = wd[1]; else { chunks.push(cur); cur = [wd[0], wd[1]]; }
+        else { // bungkus: patahkan di celah terlebar (spasi antarkata), bukan di tengah kata
+          const rr = b.runs.filter(r => r[0] >= first.q.a && r[1] <= first.q.b), chunks = [];
+          let i = 0;
+          while (i < rr.length) {
+            let j = i; while (j + 1 < rr.length && (rr[j + 1][1] - rr[i][0] + 1) * s <= Wd) j++;
+            if (j === rr.length - 1) { chunks.push([rr[i][0], rr[j][1]]); break; }
+            if (j === i) { chunks.push([rr[i][0], rr[i][1]]); i++; continue; }
+            let best = j, nilai = -1;
+            for (let k = i; k < j; k++) {
+              const gap = rr[k + 1][0] - rr[k][1] - 1, pos = (k - i + 1) / (j - i + 1), v = gap * (0.55 + 0.45 * pos);
+              if (pos >= 0.4 && v > nilai) { nilai = v; best = k; }
+            }
+            chunks.push([rr[i][0], rr[best][1]]); i = best + 1;
           }
-          if (cur) chunks.push(cur);
           for (const [a, c] of chunks) {
             const w0 = (c - a + 1) * s, sc = w0 > Wd ? Wd / (c - a + 1) : s, w = Math.round((c - a + 1) * sc);
             const x = first.anc === 'R' ? Wd - w : first.anc === 'C' ? Math.round((Wd - w) / 2) : 0;
