@@ -775,25 +775,32 @@ function simpanPng() {
 }
 
 /* ===== ESC/POS: gambar raster GS v 0 per pita 24 baris =====
-   Pita kecil: kalau ada gangguan, yang hilang paling banyak 3 mm, dan buffer printer murah tidak penuh.
-   Setelah gambar: kertas maju dengan ESC J (dalam titik, tidak bergantung jarak baris printer)
-   supaya baris terakhir keluar melewati gigi sobek. */
+   Lebih cepat tanpa mengurangi kualitas: baris yang kosong (putih) tidak dikirim sebagai gambar,
+   cukup perintah "maju kertas" ESC J (3 byte, bukan 48–72 byte per baris). Struk biasanya ±45% kosong.
+   Setelah gambar: kertas maju dengan ESC J (dalam titik) supaya baris terakhir keluar melewati gigi sobek. */
 const PITA = 24;
 function keEscPos(R, o) {
-  const wB = R.width >> 3, b = [], tinggi = R.height + 16;   // +2 mm ruang putih di bawah isi
+  const wB = R.width >> 3, H = R.height, rows = new Uint8Array(H * wB), kosong = new Uint8Array(H);
+  for (let y = 0; y < H; y++) {
+    let ada = 0;
+    for (let xb = 0; xb < wB; xb++) {
+      let v = 0; const o0 = y * R.width + xb * 8;
+      for (let k = 0; k < 8; k++) if (R.bits[o0 + k]) v |= 0x80 >> k;
+      rows[y * wB + xb] = v; ada |= v;
+    }
+    kosong[y] = ada ? 0 : 1;
+  }
+  const b = [], maju = n => { while (n > 0) { const k = Math.min(255, n); b.push(0x1B, 0x4A, k); n -= k; } };
   for (let s = 0; s < o.salinan; s++) {
     b.push(0x1B, 0x40, 0x1B, 0x61, 0);
-    for (let y = 0; y < tinggi; y += PITA) {
-      const n = Math.min(PITA, tinggi - y);
+    let y = 0;
+    while (y < H) {
+      if (kosong[y]) { let n = 0; while (y < H && kosong[y]) { n++; y++; } maju(n); continue; }
+      const y0 = y; let n = 0; while (y < H && !kosong[y] && n < PITA) { n++; y++; }
       b.push(0x1D, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8);
-      for (let yy = y; yy < y + n; yy++) for (let xb = 0; xb < wB; xb++) {
-        if (yy >= R.height) { b.push(0); continue; }
-        let v = 0; const o0 = yy * R.width + xb * 8;
-        for (let k = 0; k < 8; k++) if (R.bits[o0 + k]) v |= 0x80 >> k;
-        b.push(v);
-      }
+      for (let k = y0 * wB; k < (y0 + n) * wB; k++) b.push(rows[k]);
     }
-    let f = o.feed; while (f > 0) { const k = Math.min(255, f); b.push(0x1B, 0x4A, k); f -= k; }
+    maju(16 + o.feed);                       // +2 mm ruang putih, lalu maju kertas
     if (o.potong) b.push(0x1D, 0x56, 0x42, 0);
   }
   return new Uint8Array(b);
@@ -806,10 +813,11 @@ async function cetak() {
   const bar = $("pBar"), isi = bar.firstElementChild; bar.style.display = "block"; isi.style.width = "0";
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
+    const t0 = performance.now();
     await kirim(keEscPos(HASIL, { salinan: +$("salinan").value, feed: +S.pFeed, potong: S.pCut }), f => isi.style.width = Math.round(f * 100) + "%");
-    isi.style.width = "100%"; statusPrinter(`Menunggu printer selesai…`, "busy");
-    await tidur(1500 + HASIL.height * 2 * (+$("salinan").value));   // beri waktu printer menghabiskan antrean
-    P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
+    await tidur(300);   // potongan terakhir sudah dikonfirmasi printer; jeda kecil saja
+    isi.style.width = "100%"; P.sibuk = false;
+    statusPrinter(`Terhubung: ${P.nama} – selesai mencetak (${Math.round((performance.now() - t0) / 1000)} detik)`, "on");
   } catch (e) {
     P.sibuk = false; statusPrinter(`Terhubung: ${P.nama}`, "on");
     info("Gagal mencetak: " + esc(e.message) + "<br>Coba ubah <b>Kecepatan kirim</b> ke <b>Paling aman</b>, atau hubungkan ulang printer.");
