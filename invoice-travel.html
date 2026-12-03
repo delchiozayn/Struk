@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice Travel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Arimo:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a travel desk's billing tool: tidy, quick, no decoration
+   IDEA: the issued invoice on the desk beside the booking slip, numbered in order like a receipt book
+   PICTURE: the live A4 invoice in the business's own colour, drawn exactly as the PDF
+   COLOUR: deep sea teal for the tool, paper white, warm coral only on Terbitkan
+   TYPE: Plus Jakarta Sans for the tool; Arimo (Arial metrics) on the paper
+   LAYOUT: slip left, paper right and sticky; stacked under 980px with a bottom bar to the preview */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0d1719);--ink:light-dark(#142024,#e4eef0);--muted:light-dark(#5a6a6e,#97aaae);
+ --line:light-dark(#d9e2e4,#24393d);--field:light-dark(#ffffff,#112226);--soft:light-dark(#f3f7f7,#13272b);
+ --sea:#0E5260;--sea-ink:light-dark(#0E5260,#8fd0dc);--desk:light-dark(#e5e8e8,#081012);--coral:#D9482B;--ok:light-dark(#1f7a43,#6fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--sea);color:#fff;padding:18px max(3vw,16px);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(22px,2.6vw,30px);line-height:1.1}
+.top p{margin:0;font-size:14px;opacity:.85}
+.top a{color:#fff}
+main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr)}
+.slip{padding:20px max(2.4vw,16px) 48px;border-right:1px solid var(--line)}
+.desk{background:var(--desk)}
+.deskin{position:sticky;top:0;max-height:100vh;overflow:auto;padding:0 max(2vw,14px) 40px}
+h2{font-size:17px;font-weight:700;margin:26px 0 10px;line-height:1.2}
+.f{display:block;margin-bottom:12px}
+.f>span{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+input[type=color]{padding:4px;height:44px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid color-mix(in srgb,var(--sea) 45%,transparent);outline-offset:1px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted);margin:-4px 0 12px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+details.set{border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--soft)}
+details.set>summary{cursor:pointer;font-weight:700;font-size:16px;padding:13px 0;list-style-position:inside}
+details.set[open]>summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+.bank{border-top:1px dashed var(--line);padding-top:10px;margin-top:4px}
+.bank b{display:block;font-size:14px;margin-bottom:6px}
+.logo{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.logo img{max-width:140px;max-height:56px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px 14px 4px;margin-bottom:12px}
+.ihead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:15px}
+.ro{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.ro b{font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;cursor:pointer;border-radius:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;font-size:15px}
+button.link{border:0;background:none;color:var(--coral);min-height:36px;padding:0 6px}
+.add{width:100%;border-style:dashed;color:var(--sea-ink)}
+.grand{margin-top:14px;padding:16px;border-radius:12px;background:var(--sea);color:#fff}
+.grand div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.grand span{font-size:15px;opacity:.85}
+.grand b{font-size:clamp(24px,3vw,30px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.grand p{margin:8px 0 0;font-size:14px;font-style:italic;opacity:.9}
+.sample{font-size:13px;color:var(--muted);background:var(--soft);border-radius:8px;padding:8px 10px;margin:12px 0 0}
+.hist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.hist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist .no{font-weight:700;overflow-wrap:anywhere}
+.hist .meta{color:var(--muted);grid-column:1}
+.hist .acts{grid-row:1/3;grid-column:2;display:flex;gap:6px;align-items:center}
+.hist .acts button{min-height:40px;padding:0 12px;font-size:14px}
+.empty{color:var(--muted);font-size:14px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.tools label.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:15px;cursor:pointer}
+.tools label.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:14px 0 12px;background:var(--desk)}
+.bar h2{margin:0}
+.bar small{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.issue{background:var(--coral);border-color:var(--coral);color:#fff;padding:0 20px;font-size:16px}
+.issue:hover{filter:brightness(1.07)}
+#msg{flex-basis:100%;font-size:14px;margin:0}
+#msg.err{color:var(--coral)}#msg.ok{color:var(--ok)}
+#pages{display:grid;gap:18px;justify-items:center}
+#pages canvas{display:block;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.12);border-radius:2px}
+.mbar{display:none}
+@media(max-width:980px){
+ main{grid-template-columns:minmax(0,1fr)}
+ .slip{border-right:0;padding-bottom:90px}
+ .deskin{position:static;max-height:none;padding-bottom:96px}
+ .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--sea);color:#fff}
+ .mbar b{font-size:18px;font-variant-numeric:tabular-nums}
+ .mbar button{background:#fff;color:var(--sea);border:0}
+}
+@media(max-width:420px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="top">
+ <h1>Invoice Travel</h1>
+ <p><span id="coName"></span> · <a href="index.html">Beranda</a></p>
+</header>
+<main>
+ <section class="slip" aria-label="Input invoice">
+  <details class="set" id="setBox">
+   <summary>Pengaturan usaha</summary>
+   <label class="f"><span>Nama usaha</span><input data-s="name" autocomplete="organization"></label>
+   <label class="f"><span>Alamat baris 1</span><input data-s="addr1"></label>
+   <label class="f"><span>Alamat baris 2</span><input data-s="addr2"></label>
+   <div class="g2">
+    <label class="f"><span>Telepon</span><input data-s="phone" inputmode="tel"></label>
+    <label class="f"><span>Email</span><input data-s="email" inputmode="email"></label>
+   </div>
+   <div class="logo"><img id="logoImg" alt="Logo usaha" hidden>
+    <label class="f" style="margin:0;flex:1 1 180px"><span>Logo (PNG/JPG)</span><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp"></label>
+    <button type="button" class="link" id="logoDel" hidden>Hapus logo</button>
+   </div>
+   <div class="g2">
+    <label class="f"><span>Awalan nomor</span><input data-s="prefix"></label>
+    <label class="f"><span>Nomor berikutnya</span><input class="num" data-s="nextSeq" inputmode="numeric"></label>
+   </div>
+   <p class="hint" id="seqHint"></p>
+   <label class="f"><span>Prepared by (nama di tanda tangan)</span><input data-s="prepared"></label>
+   <div id="banks"></div>
+  </details>
+
+  <h2>Pelanggan</h2>
+  <label class="f"><span>Bill To</span><input data-d="customer" autocomplete="off" placeholder="Nama pelanggan atau perusahaan"></label>
+  <div class="g2">
+   <label class="f"><span>Attention</span><input data-d="attn" autocomplete="off"></label>
+   <label class="f"><span>Phone</span><input data-d="phone" inputmode="tel" autocomplete="off"></label>
+  </div>
+
+  <h2>Invoice</h2>
+  <div class="ro" style="border-top:0;padding-top:0"><span>Nomor invoice</span><b id="nextNo"></b></div>
+  <div class="g2">
+   <label class="f"><span>Invoice Date</span><input type="date" data-d="date"></label>
+   <label class="f"><span>Due Date</span><input type="date" data-d="due"></label>
+  </div>
+  <label class="f"><span>Booking Ref.</span><input data-d="booking" autocomplete="off"></label>
+
+  <h2>Item</h2>
+  <div id="items"></div>
+  <button type="button" class="add" id="addItem">+ Tambah item</button>
+
+  <div class="ro" style="margin-top:14px"><span>Sub Total</span><b id="sub"></b></div>
+  <div class="ro"><span>Tax</span><b id="tax"></b></div>
+  <div class="grand"><div><span>Grand Total</span><b id="grand"></b></div><p id="words"></p></div>
+  <label class="f" style="margin-top:16px"><span>Catatan (opsional)</span><textarea data-d="note"></textarea></label>
+  <p class="sample" id="sample" hidden>Terisi contoh data pelanggan dan item. Isi Pengaturan usaha dulu, lalu ganti datanya.</p>
+  <div class="tools"><button type="button" id="clear">Kosongkan form</button></div>
+
+  <h2>Riwayat invoice</h2>
+  <ul class="hist" id="hist"></ul>
+  <div class="tools">
+   <button type="button" id="backup">Backup data</button>
+   <label class="btn">Pulihkan backup<input type="file" id="restore" accept="application/json,.json"></label>
+  </div>
+  <p class="hint" style="margin-top:10px">Pengaturan, nomor dan riwayat tersimpan di browser ini saja. Simpan backup secara berkala.</p>
+ </section>
+
+ <section class="desk" id="preview" aria-label="Pratinjau invoice">
+  <div class="deskin">
+   <div class="bar">
+    <div><h2>Pratinjau</h2><small id="pinfo"></small></div>
+    <button type="button" class="issue" id="issue">Terbitkan &amp; Export PDF</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+   </div>
+   <div id="pages"></div>
+  </div>
+ </section>
+</main>
+<div class="mbar"><div><small>Grand Total</small><br><b id="mgrand"></b></div><button type="button" id="toPreview">Lihat pratinjau</button></div>
+
+<script>
+const FM={"win": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u007f\u20ac\u0000\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u0000\u017d\u0000\u0000\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u0000\u017e\u0178\u00a0\u00a1\u00a2\u00a3\u00a4\u00a5\u00a6\u00a7\u00a8\u00a9\u00aa\u00ab\u00ac\u00ad\u00ae\u00af\u00b0\u00b1\u00b2\u00b3\u00b4\u00b5\u00b6\u00b7\u00b8\u00b9\u00ba\u00bb\u00bc\u00bd\u00be\u00bf\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00c6\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce\u00cf\u00d0\u00d1\u00d2\u00d3\u00d4\u00d5\u00d6\u00d7\u00d8\u00d9\u00da\u00db\u00dc\u00dd\u00de\u00df\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f0\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f7\u00f8\u00f9\u00fa\u00fb\u00fc\u00fd\u00fe\u00ff", "W": {"R": [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 556, 556, 556, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 556, 611, 556, 556, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 556, 500, 667, 278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 552, 400, 549, 333, 333, 333, 576, 537, 333, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 549, 611, 556, 556, 556, 556, 500, 556, 500], "B": [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 556, 556, 556, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 556, 611, 556, 556, 278, 278, 500, 500, 350, 556, 1000, 333, 1000, 556, 333, 944, 556, 500, 667, 278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 552, 400, 549, 333, 333, 333, 576, 556, 333, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 549, 611, 611, 611, 611, 611, 556, 611, 556]}};
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const K = { set: 'tv-settings-v1', draft: 'tv-draft-v1', hist: 'tv-history-v1' };
+const PRODUCTS = ['Domestic Ticket', 'Hotel'];
+const BLN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const BL3 = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const pd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? { y: +m[1], m: +m[2], d: +m[3] } : null; };
+const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+const addDays = (s, n) => { const p = pd(s); return p ? iso(p.y, p.m, p.d + n) : ''; };
+const today = () => { const t = new Date(); return iso(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
+const fLong = (s) => { const p = pd(s); return p ? p.d + ' ' + BLN[p.m - 1] + ' ' + p.y : ''; };
+const fShort = (s) => { const p = pd(s); return p ? String(p.d).padStart(2, '0') + ' ' + BL3[p.m - 1] + ' ' + p.y : ''; };
+const z2 = (v) => String(v).padStart(2, '0');
+const fStamp = (d) => z2(d.getDate()) + '-' + z2(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + z2(d.getHours()) + ':' + z2(d.getMinutes());
+const grp = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const rp = (n) => 'Rp ' + grp(n);
+const digits = (v) => +String(v ?? '').replace(/\D/g, '') || 0;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const SAT = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+function tb(n) {
+  if (n < 12) return SAT[n];
+  if (n < 20) return tb(n - 10) + ' belas';
+  if (n < 100) return tb(Math.floor(n / 10)) + ' puluh' + (n % 10 ? ' ' + tb(n % 10) : '');
+  if (n < 200) return 'seratus' + (n - 100 ? ' ' + tb(n - 100) : '');
+  if (n < 1000) return tb(Math.floor(n / 100)) + ' ratus' + (n % 100 ? ' ' + tb(n % 100) : '');
+  if (n < 2000) return 'seribu' + (n - 1000 ? ' ' + tb(n - 1000) : '');
+  const big = [[1e12, 'triliun'], [1e9, 'miliar'], [1e6, 'juta'], [1e3, 'ribu']];
+  for (const [v, w] of big) if (n >= v) return tb(Math.floor(n / v)) + ' ' + w + (n % v ? ' ' + tb(n % v) : '');
+  return '';
+}
+const terbilang = (n) => { n = Math.round(n || 0); const s = n === 0 ? 'nol rupiah' : tb(n) + ' rupiah'; return s.charAt(0).toUpperCase() + s.slice(1); };
+const sub = (inv) => inv.items.reduce((a, it) => a + digits(it.amount), 0);
+const taxT = (inv) => inv.items.reduce((a, it) => a + digits(it.tax), 0);
+const grand = (inv) => sub(inv) + taxT(inv);
+const fmtNo = (prefix, date, seq) => { const p = pd(date); return (prefix || 'INV').trim() + '/' + (p ? p.y : 'YYYY') + '/' + (p ? z2(p.m) : 'MM') + '/' + String(seq).padStart(4, '0'); };
+const hex2 = (h) => { const m = /^#?([\da-f]{6})$/i.exec(h || ''); const v = m ? parseInt(m[1], 16) : 0x0E6170; return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+const tint = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
+
+// ---------- state ----------
+const DEF_SET = () => ({ name: '', addr1: '', addr2: '', phone: '', email: '', logo: null, color: '#0E6170', prefix: 'INV', nextSeq: 1, prepared: 'Admin',
+  banks: [{ bank: '', no: '', holder: '' }, { bank: '', no: '', holder: '' }, { bank: '', no: '', holder: '' }] });
+const newItem = (date, prev) => ({ product: prev ? prev.product : 'Domestic Ticket', name: prev ? prev.name : '', desc: '', d1: date, d2: '', tax: 0, amount: 0 });
+const blankDraft = () => { const d = today(); return { customer: '', attn: '', phone: '', date: d, due: d, booking: '', note: '', items: [newItem(d)] }; };
+const sampleDraft = () => { const d = today(); return { sample: true, customer: 'PT Maju Bersama', attn: 'Rina Kartika', phone: '0812-0000-0000', date: d, due: d, booking: 'BK-0412', note: '',
+  items: [{ product: 'Domestic Ticket', name: 'Rina Kartika', desc: 'Jakarta (CGK) - Medan (KNO), kode booking QX7P2L', d1: d, d2: '', tax: 0, amount: 1450000 },
+          { product: 'Hotel', name: 'Rina Kartika', desc: 'Hotel di Medan, 1 kamar deluxe', d1: d, d2: addDays(d, 2), tax: 0, amount: 1100000 }] }; };
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+let set = Object.assign(DEF_SET(), load(K.set) || {});
+let draft = load(K.draft); if (!draft || !Array.isArray(draft.items) || !draft.items.length) draft = sampleDraft();
+let hist = load(K.hist); if (!Array.isArray(hist)) hist = [];
+let saveT;
+const persist = (now) => {
+  const w = () => { try { localStorage.setItem(K.set, JSON.stringify(set)); localStorage.setItem(K.draft, JSON.stringify(draft)); localStorage.setItem(K.hist, JSON.stringify(hist)); } catch (e) {} };
+  clearTimeout(saveT); if (now) w(); else saveT = setTimeout(w, 300);
+};
+
+// ---------- text metrics ----------
+const CODE = new Map([...FM.win].map((ch, i) => [ch, i + 32]));
+function tw(s, bold, size) { let w = 0; const T = FM.W[bold ? 'B' : 'R']; for (const ch of String(s)) { const c = CODE.get(ch); w += c ? T[c - 32] : 556; } return w * size / 1000; }
+function wrap(s, bold, size, max) {
+  const out = [];
+  for (const para of String(s || '').split(/\n/)) {
+    const words = para.split(/\s+/).filter(Boolean); let cur = '';
+    for (let w of words) {
+      while (tw(w, bold, size) > max && w.length > 1) { let k = w.length - 1; while (k > 1 && tw(w.slice(0, k), bold, size) > max) k--; if (cur) { out.push(cur); cur = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
+      const t = cur ? cur + ' ' + w : w;
+      if (!cur || tw(t, bold, size) <= max) cur = t; else { out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+  }
+  return out.length ? out : [''];
+}
+
+// ---------- layout (points, top-left origin, A4) ----------
+const PW = 595.28, PH = 841.89, L = 40, R = 555.28, BOTTOM = 788;
+const INK = [24, 32, 38], GREY = [104, 116, 122], RULE = [222, 228, 230], WHITE = [255, 255, 255];
+const COLS = [L, L + 26, L + 142, L + 306, L + 380, L + 436, R];
+function layout(inv, co, meta) {
+  const C = INK, TINT = [244, 244, 244], HEAD = [232, 232, 232];
+  const pages = []; let ops;
+  const T = (x, y, s, o = {}) => ops.push({ t: 'text', x, y, s: String(s), size: o.size || 9, b: !!o.b, i: !!o.i, c: o.c || INK, a: o.a || 'l' });
+  const Ln = (x1, y1, x2, y2, c = RULE, w = 0.6) => ops.push({ t: 'line', x1, y1, x2, y2, c, w });
+  const Rc = (x, y, w, h, c) => ops.push({ t: 'rect', x, y, w, h, c });
+  const page = () => {
+    ops = []; pages.push(ops);
+    let x = L;
+    if (co.logo && co.logo.w) { const k = Math.min(120 / co.logo.w, 48 / co.logo.h); const w = co.logo.w * k, h = co.logo.h * k; ops.push({ t: 'img', k: 'logo', x: L, y: 40, w, h }); x = L + w + 14; }
+    const maxW = R - 150 - x;
+    const name = co.name || 'Nama usaha (isi di Pengaturan usaha)';
+    let ns = 14; while (ns > 10 && tw(name, true, ns) > maxW) ns -= 0.5;
+    T(x, 54, wrap(name, true, ns, maxW)[0], { size: ns, b: 1, c: co.name ? INK : GREY });
+    let y = 67;
+    for (const s of [co.addr1, co.addr2, [co.phone && 'Telp. ' + co.phone, co.email].filter(Boolean).join('  ·  ')]) if (s) { T(x, y, wrap(s, false, 8, maxW)[0], { size: 8, c: GREY }); y += 10; }
+    T(R, 62, 'INVOICE', { size: 24, b: 1, c: C, a: 'r' });
+    T(R, 80, meta.number, { size: 10.5, b: 1, a: 'r' });
+    Rc(L, 104, R - L, 1.5, C);
+    T(L, 820, 'Printed: ' + fStamp(meta.printedAt) + '   ·   Cetakan ke-' + meta.copy, { size: 7.5, c: GREY });
+    Ln(L, 808, R, 808);
+  };
+  const head = (y) => {
+    Rc(L, y, R - L, 20, HEAD); Ln(L, y, R, y, INK, 0.8); Ln(L, y + 20, R, y + 20, INK, 0.8);
+    const b = y + 13.4, s = { b: 1, c: INK, size: 8.5 };
+    T((COLS[0] + COLS[1]) / 2, b, 'No', { ...s, a: 'c' }); T(COLS[1] + 6, b, 'Name', s); T(COLS[2] + 6, b, 'Description', s);
+    T(COLS[3] + 6, b, 'Date', s); T(COLS[5] - 6, b, 'Tax', { ...s, a: 'r' }); T(COLS[6] - 6, b, 'Amount', { ...s, a: 'r' });
+    return y + 20;
+  };
+  page();
+  // bill to + info box
+  T(L, 128, 'Bill To', { b: 1, c: C, size: 8.5 });
+  T(L, 143, wrap(inv.customer || '—', true, 11, 270)[0], { size: 11, b: 1 });
+  let yb = 157;
+  if (inv.attn) { T(L, yb, 'Attention: ' + inv.attn); yb += 13; }
+  if (inv.phone) { T(L, yb, 'Phone: ' + inv.phone); }
+  Rc(336, 118, R - 336, 62, TINT);
+  [['Invoice Date', fLong(inv.date)], ['Due Date', fLong(inv.due)], ['Booking Ref.', inv.booking || '—']].forEach(([k, v], i) => {
+    const y = 136 + i * 16.5; T(346, y, k, { size: 8.5, c: GREY }); T(R - 10, y, v, { b: 1, a: 'r' });
+  });
+  // table, grouped by product in the order products first appear
+  let y = head(198), no = 0;
+  const groups = [];
+  inv.items.forEach((it) => { let g = groups.find((x) => x.p === it.product); if (!g) groups.push(g = { p: it.product, items: [] }); g.items.push(it); });
+  const newPage = () => { page(); y = head(120); };
+  for (const g of groups) {
+    if (y + 18 + 24 > BOTTOM) newPage();
+    Rc(L, y, R - L, 18, TINT); T(L + 6, y + 12.3, 'Product: ' + g.p, { b: 1, c: C, size: 8.5 }); y += 18;
+    for (const it of g.items) {
+      no++;
+      const nm = wrap(it.name || '', false, 9, COLS[2] - COLS[1] - 12);
+      const ds = wrap(it.desc || '', false, 9, COLS[3] - COLS[2] - 12);
+      const dt = it.d2 ? [fShort(it.d1) + ' -', fShort(it.d2)] : [fShort(it.d1)];
+      const n = Math.max(nm.length, ds.length, dt.length), h = n * 11.5 + 10;
+      if (y + h > BOTTOM) { newPage(); Rc(L, y, R - L, 18, TINT); T(L + 6, y + 12.3, 'Product: ' + g.p + ' (lanjutan)', { b: 1, c: C, size: 8.5 }); y += 18; }
+      const b = y + 14;
+      T((COLS[0] + COLS[1]) / 2, b, no, { a: 'c' });
+      nm.forEach((s, j) => T(COLS[1] + 6, b + j * 11.5, s));
+      ds.forEach((s, j) => T(COLS[2] + 6, b + j * 11.5, s));
+      dt.forEach((s, j) => T(COLS[3] + 6, b + j * 11.5, s));
+      T(COLS[5] - 6, b, grp(digits(it.tax)), { a: 'r' });
+      T(COLS[6] - 6, b, grp(digits(it.amount)), { a: 'r' });
+      y += h; Ln(L, y, R, y);
+    }
+  }
+  // totals, terbilang, payment, signatures
+  const words = wrap(terbilang(grand(inv)), false, 9.5, R - L - 24);
+  const banks = (co.banks || []).filter((k) => k.bank || k.no || k.holder);
+  const note = inv.note ? wrap(inv.note, false, 8.5, 270) : [];
+  const payH = Math.max(banks.length * 40 + (banks.length ? 18 : 0) + (note.length ? note.length * 11 + 22 : 0), 96);
+  const need = 12 + 60 + 14 + (words.length * 12.5 + 26) + 18 + payH;
+  if (y + need > BOTTOM) { page(); y = 124; }
+  y += 14;
+  const tx = 336;
+  T(tx + 10, y + 11, 'Sub Total', { c: GREY }); T(R - 10, y + 11, rp(sub(inv)), { a: 'r' });
+  T(tx + 10, y + 27, 'Tax', { c: GREY }); T(R - 10, y + 27, rp(taxT(inv)), { a: 'r' });
+  Rc(tx, y + 35, R - tx, 24, HEAD); Ln(tx, y + 35, R, y + 35, INK, 0.8); Ln(tx, y + 59, R, y + 59, INK, 0.8);
+  T(tx + 10, y + 51, 'Grand Total', { b: 1, size: 10.5 }); T(R - 10, y + 51, rp(grand(inv)), { b: 1, size: 10.5, a: 'r' });
+  y += 59 + 14;
+  const wh = words.length * 12.5 + 26;
+  Rc(L, y, R - L, wh, TINT);
+  Rc(L, y, 3, wh, C);
+  T(L + 14, y + 15, 'Terbilang', { b: 1, c: C, size: 8.5 });
+  words.forEach((s, j) => T(L + 14, y + 29 + j * 12.5, s, { i: 1, size: 9.5 }));
+  y += wh + 20;
+  let py = y;
+  if (banks.length) {
+    T(L, py + 9, 'Pembayaran dapat ditransfer ke:', { b: 1, size: 9 }); py += 18;
+    banks.forEach((k, i) => {
+      T(L, py + 9, (i + 1) + '. ' + (k.bank || ''), { b: 1 });
+      T(L + 11, py + 21, 'No. Rekening: ' + (k.no || ''));
+      T(L + 11, py + 33, 'Atas nama: ' + (k.holder || ''));
+      py += 40;
+    });
+  }
+  if (note.length) { py += 4; T(L, py + 9, 'Catatan', { b: 1, size: 8.5, c: C }); note.forEach((s, j) => T(L, py + 21 + j * 11, s, { size: 8.5 })); }
+  const sx = [336, 450], sw = 105;
+  ['Prepared by', 'Received by'].forEach((lbl, i) => {
+    const cx = sx[i] + sw / 2;
+    T(cx, y + 9, lbl, { size: 8.5, c: GREY, a: 'c' });
+    Ln(sx[i], y + 70, sx[i] + sw, y + 70, INK, 0.6);
+    T(cx, y + 82, i === 0 ? (co.prepared || '') : '', { b: 1, a: 'c' });
+  });
+  pages.forEach((p, i) => p.push({ t: 'text', x: R, y: 820, s: 'Halaman ' + (i + 1) + ' dari ' + pages.length, size: 7.5, b: false, i: false, c: GREY, a: 'r' }));
+  return pages;
+}
+
+// ---------- preview ----------
+let logoImg = null;
+function setLogoImg() { if (set.logo && set.logo.png) { logoImg = new Image(); logoImg.onload = schedule; logoImg.src = set.logo.png; } else logoImg = null; }
+const FONT = 'Arimo, Arial, "Liberation Sans", Helvetica, sans-serif';
+const css = (c) => 'rgb(' + c.join(',') + ')';
+function draw(cv, ops, cssW) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3), k = cssW / PW;
+  cv.style.width = cssW + 'px'; cv.style.height = Math.round(PH * k) + 'px';
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(PH * k * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH);
+  for (const o of ops) {
+    if (o.t === 'line') { g.strokeStyle = css(o.c); g.lineWidth = o.w; g.beginPath(); g.moveTo(o.x1, o.y1); g.lineTo(o.x2, o.y2); g.stroke(); }
+    else if (o.t === 'rect') { g.fillStyle = css(o.c); g.fillRect(o.x, o.y, o.w, o.h); }
+    else if (o.t === 'img') { if (logoImg && logoImg.complete && logoImg.naturalWidth) g.drawImage(logoImg, o.x, o.y, o.w, o.h); }
+    else { g.font = (o.i ? 'italic ' : '') + (o.b ? 'bold ' : '') + o.size + 'px ' + FONT; g.fillStyle = css(o.c); g.textAlign = o.a === 'r' ? 'right' : o.a === 'c' ? 'center' : 'left'; g.textBaseline = 'alphabetic'; g.fillText(o.s, o.x, o.y); }
+  }
+}
+const draftMeta = () => ({ number: fmtNo(set.prefix, draft.date, digits(set.nextSeq) || 1), printedAt: new Date(), copy: 1 });
+let raf = 0;
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderPreview(); }); }
+function renderPreview() {
+  const pages = layout(draft, set, draftMeta()), box = $('pages');
+  while (box.children.length < pages.length) { const c = document.createElement('canvas'); c.setAttribute('role', 'img'); box.appendChild(c); }
+  while (box.children.length > pages.length) box.lastChild.remove();
+  const w = Math.max(240, Math.min(box.clientWidth, 820));
+  pages.forEach((ops, i) => { box.children[i].setAttribute('aria-label', 'Halaman ' + (i + 1) + ' pratinjau invoice'); draw(box.children[i], ops, w); });
+  $('pinfo').textContent = pages.length + ' halaman A4 · akan diterbitkan sebagai ' + draftMeta().number;
+}
+
+// ---------- PDF ----------
+function pdfStr(s) {
+  let o = '';
+  for (const ch of s) { const c = CODE.get(ch) || 63; o += (c === 40 || c === 41 || c === 92) ? '\\' + ch : c < 128 ? String.fromCharCode(c) : '\\' + c.toString(8).padStart(3, '0'); }
+  return o;
+}
+const n2 = (v) => String(Math.round(v * 100) / 100);
+const rgbOp = (c, op) => c.map((v) => n2(v / 255)).join(' ') + ' ' + op;
+async function deflate(u8) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try { const s = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); } catch (e) { return null; }
+}
+async function logoData() {
+  if (!logoImg || !logoImg.complete || !logoImg.naturalWidth) return null;
+  const w = logoImg.naturalWidth, h = logoImg.naturalHeight, c = document.createElement('canvas');
+  c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(logoImg, 0, 0);
+  const px = g.getImageData(0, 0, w, h).data, rgb = new Uint8Array(w * h * 3), a = new Uint8Array(w * h); let opaque = true;
+  for (let i = 0, j = 0; i < w * h; i++, j += 4) { rgb[i * 3] = px[j]; rgb[i * 3 + 1] = px[j + 1]; rgb[i * 3 + 2] = px[j + 2]; a[i] = px[j + 3]; if (px[j + 3] !== 255) opaque = false; }
+  const zr = await deflate(rgb), za = opaque ? null : await deflate(a);
+  return { w, h, rgb: zr || rgb, rgbZ: !!zr, a: opaque ? null : (za || a), aZ: !!za };
+}
+async function buildPdf(pages, title) {
+  const objs = [null, null];
+  const obj = (o) => { objs.push(o); return objs.length; };
+  const F1 = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const F2 = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const F3 = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+  const lg = await logoData(); let IMn = 0;
+  if (lg) {
+    let sm = '';
+    if (lg.a) { const s = obj({ d: '<< /Type /XObject /Subtype /Image /Width ' + lg.w + ' /Height ' + lg.h + ' /ColorSpace /DeviceGray /BitsPerComponent 8' + (lg.aZ ? ' /Filter /FlateDecode' : '') + ' /Length ' + lg.a.length + ' >>', s: lg.a }); sm = ' /SMask ' + s + ' 0 R'; }
+    IMn = obj({ d: '<< /Type /XObject /Subtype /Image /Width ' + lg.w + ' /Height ' + lg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8' + (lg.rgbZ ? ' /Filter /FlateDecode' : '') + sm + ' /Length ' + lg.rgb.length + ' >>', s: lg.rgb });
+  }
+  const kids = [];
+  for (const ops of pages) {
+    let c = '';
+    for (const o of ops) {
+      if (o.t === 'line') c += rgbOp(o.c, 'RG') + ' ' + n2(o.w) + ' w ' + n2(o.x1) + ' ' + n2(PH - o.y1) + ' m ' + n2(o.x2) + ' ' + n2(PH - o.y2) + ' l S\n';
+      else if (o.t === 'rect') c += rgbOp(o.c, 'rg') + ' ' + n2(o.x) + ' ' + n2(PH - o.y - o.h) + ' ' + n2(o.w) + ' ' + n2(o.h) + ' re f\n';
+      else if (o.t === 'img') { if (IMn) c += 'q ' + n2(o.w) + ' 0 0 ' + n2(o.h) + ' ' + n2(o.x) + ' ' + n2(PH - o.y - o.h) + ' cm /Im1 Do Q\n'; }
+      else {
+        const w = tw(o.s, o.b, o.size), x = o.a === 'r' ? o.x - w : o.a === 'c' ? o.x - w / 2 : o.x;
+        c += 'BT /' + (o.b ? 'F2' : o.i ? 'F3' : 'F1') + ' ' + o.size + ' Tf ' + rgbOp(o.c, 'rg') + ' ' + n2(x) + ' ' + n2(PH - o.y) + ' Td (' + pdfStr(o.s) + ') Tj ET\n';
+      }
+    }
+    const cs = obj({ d: '<< /Length ' + c.length + ' >>', s: c });
+    kids.push(obj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /Font << /F1 ' + F1 + ' 0 R /F2 ' + F2 + ' 0 R /F3 ' + F3 + ' 0 R >>' + (IMn ? ' /XObject << /Im1 ' + IMn + ' 0 R >>' : '') + ' >> /Contents ' + cs + ' 0 R >>'));
+  }
+  objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objs[1] = '<< /Type /Pages /Kids [' + kids.map((n) => n + ' 0 R').join(' ') + '] /Count ' + kids.length + ' >>';
+  const d = new Date();
+  const info = obj('<< /Title (' + pdfStr(title) + ') /Author (' + pdfStr(set.name || '') + ') /Creator (Invoice Travel) /CreationDate (D:' + d.getFullYear() + z2(d.getMonth() + 1) + z2(d.getDate()) + z2(d.getHours()) + z2(d.getMinutes()) + z2(d.getSeconds()) + ') >>');
+  const parts = [], xref = []; let len = 0;
+  const add = (v) => { if (typeof v === 'string') v = Uint8Array.from(v, (ch) => ch.charCodeAt(0) & 255); parts.push(v); len += v.length; };
+  add('%PDF-1.4\n%âãÏÓ\n');
+  objs.forEach((o, i) => { xref[i] = len; add((i + 1) + ' 0 obj\n'); if (typeof o === 'string') add(o + '\n'); else { add(o.d + '\nstream\n'); add(o.s); add('\nendstream\n'); } add('endobj\n'); });
+  const xs = len;
+  add('xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + xref.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+  add('trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + xs + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+// ---------- saving files ----------
+const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
+const dlP = inArtifact ? window.claude.use('downloads').catch(() => null) : null;
+function msg(t, kind) { const m = $('msg'); m.textContent = t; m.className = kind || ''; }
+async function deliver(data, name) {
+  if (inArtifact) {
+    const dl = await dlP;
+    if (!dl) return 'File belum bisa disimpan di tampilan ini. Buka halaman ini langsung di browser.';
+    try { await dl.save({ filename: name, data }); return ''; }
+    catch (e) { const c = e && e.code; return c === 'declined' ? 'Penyimpanan dibatalkan.' : c === 'rate_limited' ? 'Tunggu sebentar, lalu coba lagi.' : c === 'host_unavailable' ? 'Aplikasi ini tidak bisa menyimpan file. Buka halaman di browser atau komputer.' : 'File belum bisa disimpan di tampilan ini.'; }
+  }
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return '';
+}
+const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+async function printEntry(e) {
+  e.prints = (e.prints || 0) + 1; persist(true); renderHist();
+  const co = Object.assign({}, e.co, { logo: set.logo });
+  const pages = layout(e.inv, co, { number: e.number, printedAt: new Date(), copy: e.prints });
+  const blob = await buildPdf(pages, 'Invoice ' + e.number + (e.inv.customer ? ' - ' + e.inv.customer : ''));
+  return deliver(blob, safe('Invoice ' + e.number.replace(/\//g, '-') + (e.inv.customer ? ' - ' + e.inv.customer : '')) + '.pdf');
+}
+
+// ---------- issuing ----------
+function problems() {
+  const p = [];
+  if (!set.name.trim()) p.push('Isi Nama usaha di Pengaturan usaha dulu.');
+  if (!draft.customer.trim()) p.push('Isi Bill To (nama pelanggan) dulu.');
+  if (!pd(draft.date)) p.push('Isi Invoice Date dulu.');
+  if (!pd(draft.due)) p.push('Isi Due Date dulu.');
+  if (!draft.items.length) p.push('Tambahkan minimal satu item.');
+  draft.items.forEach((it, i) => {
+    if (!(it.desc || '').trim() && !(it.name || '').trim()) p.push('Item ' + (i + 1) + ': isi Name atau Description.');
+    if (!pd(it.d1)) p.push('Item ' + (i + 1) + ': isi Tanggal.');
+    if (!digits(it.amount)) p.push('Item ' + (i + 1) + ': Amount masih 0.');
+  });
+  return p;
+}
+async function issue() {
+  const p = problems();
+  if (p.length) { msg(p[0], 'err'); if (p[0].includes('Pengaturan')) $('setBox').open = true; return; }
+  const seq = digits(set.nextSeq) || 1;
+  const inv = clone(draft); delete inv.sample;
+  const co = clone(set); delete co.logo;
+  const e = { number: fmtNo(set.prefix, draft.date, seq), seq, issuedAt: Date.now(), prints: 0, inv, co };
+  hist.unshift(e); set.nextSeq = seq + 1;
+  const keep = { date: draft.date, due: draft.due };
+  draft = Object.assign(blankDraft(), keep); draft.items = [newItem(keep.date)];
+  persist(true); syncAll();
+  const err = await printEntry(e);
+  msg(err ? e.number + ' sudah diterbitkan dan masuk Riwayat. ' + err + ' Klik PDF di Riwayat untuk mengunduh lagi.' : e.number + ' diterbitkan dan PDF diunduh. Form siap untuk invoice berikutnya.', err ? 'err' : 'ok');
+}
+
+// ---------- form ----------
+function itemHTML(it, i, n) {
+  const v = (k) => 'data-k="' + k + '" data-i="' + i + '"';
+  const num = (k) => '<input class="num" inputmode="numeric" ' + v(k) + ' value="' + (digits(it[k]) ? grp(digits(it[k])) : '') + '">';
+  return '<div class="item"><div class="ihead"><b>Item ' + (i + 1) + '</b>' + (n > 1 ? '<button type="button" class="link" data-del="' + i + '" aria-label="Hapus item ' + (i + 1) + '">Hapus</button>' : '') + '</div>'
+    + '<label class="f"><span>Product</span><select ' + v('product') + '>' + PRODUCTS.map((p) => '<option' + (p === it.product ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></label>'
+    + '<label class="f"><span>Name (penumpang/tamu)</span><input ' + v('name') + ' autocomplete="off" value="' + esc(it.name) + '"></label>'
+    + '<label class="f"><span>Description</span><input ' + v('desc') + ' autocomplete="off" value="' + esc(it.desc) + '" placeholder="' + (it.product === 'Hotel' ? 'Nama hotel, tipe kamar' : 'Rute, maskapai, kode booking') + '"></label>'
+    + '<div class="g2"><label class="f"><span>Tanggal</span><input type="date" ' + v('d1') + ' value="' + esc(it.d1) + '"></label>'
+    + '<label class="f"><span>Sampai (opsional)</span><input type="date" ' + v('d2') + ' value="' + esc(it.d2) + '"></label></div>'
+    + '<div class="g2"><label class="f"><span>Tax (Rp)</span>' + num('tax') + '</label><label class="f"><span>Amount (Rp)</span>' + num('amount') + '</label></div></div>';
+}
+function renderItems() { $('items').innerHTML = draft.items.map((it, i) => itemHTML(it, i, draft.items.length)).join(''); }
+function renderBanks() {
+  $('banks').innerHTML = set.banks.map((k, i) => '<div class="bank"><b>Rekening ' + (i + 1) + (i ? ' (opsional)' : '') + '</b>'
+    + '<label class="f"><span>Nama bank</span><input data-b="' + i + '" data-bk="bank" value="' + esc(k.bank) + '"></label>'
+    + '<div class="g2"><label class="f"><span>No. rekening</span><input data-b="' + i + '" data-bk="no" inputmode="numeric" value="' + esc(k.no) + '"></label>'
+    + '<label class="f"><span>Atas nama</span><input data-b="' + i + '" data-bk="holder" value="' + esc(k.holder) + '"></label></div></div>').join('');
+}
+function renderHist() {
+  const ul = $('hist');
+  if (!hist.length) { ul.innerHTML = '<li class="empty">Belum ada invoice yang diterbitkan.</li>'; return; }
+  ul.innerHTML = hist.map((e, i) => '<li><span class="no">' + esc(e.number) + '</span><span class="meta">' + esc(e.inv.customer) + ' · ' + esc(fLong(e.inv.date)) + ' · ' + esc(rp(grand(e.inv))) + (e.prints > 1 ? ' · dicetak ' + e.prints + '×' : '') + '</span>'
+    + '<span class="acts"><button type="button" data-pdf="' + i + '">PDF</button><button type="button" data-dup="' + i + '">Duplikat</button></span></li>').join('');
+}
+function syncAll() {
+  document.querySelectorAll('[data-s]').forEach((el) => { const k = el.dataset.s; el.value = k === 'nextSeq' ? String(digits(set.nextSeq) || 1) : (set[k] ?? ''); });
+  document.querySelectorAll('[data-d]').forEach((el) => { el.value = draft[el.dataset.d] ?? ''; });
+  $('logoImg').hidden = !(set.logo && set.logo.png); if (set.logo && set.logo.png) $('logoImg').src = set.logo.png;
+  $('logoDel').hidden = !set.logo;
+  if (!set.name) $('setBox').open = true;
+  renderBanks(); renderItems(); renderHist(); refresh();
+}
+function refresh() {
+  const g = rp(grand(draft));
+  $('sub').textContent = rp(sub(draft)); $('tax').textContent = rp(taxT(draft)); $('grand').textContent = g; $('mgrand').textContent = g;
+  $('words').textContent = 'Terbilang: ' + terbilang(grand(draft));
+  $('nextNo').textContent = draftMeta().number;
+  $('seqHint').textContent = 'Nomor berikutnya: ' + draftMeta().number + '. Naik otomatis setiap kali invoice diterbitkan.';
+  $('coName').textContent = set.name || 'Isi nama usaha di Pengaturan usaha';
+  $('sample').hidden = !draft.sample;
+  schedule();
+}
+function changed() { refresh(); persist(); msg(''); }
+function liveNum(inp) {
+  const pos = inp.selectionStart ?? inp.value.length;
+  const before = inp.value.slice(0, pos).replace(/\D/g, '').length;
+  const raw = inp.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const f = raw ? grp(+raw) : '';
+  inp.value = f;
+  let c = 0, q = 0; while (q < f.length && c < before) { if (/\d/.test(f[q])) c++; q++; }
+  try { inp.setSelectionRange(q, q); } catch (e) {}
+  return raw ? +raw : 0;
+}
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.s) {
+    const k = el.dataset.s;
+    set[k] = k === 'nextSeq' ? (digits(el.value) || 1) : el.value;
+    changed();
+  } else if (el.dataset.b) {
+    set.banks[+el.dataset.b][el.dataset.bk] = el.value; changed();
+  } else if (el.dataset.d) {
+    const k = el.dataset.d, old = draft[k];
+    draft[k] = el.value; draft.sample = false;
+    if (k === 'date') {
+      if (draft.due === old || !pd(draft.due)) { draft.due = el.value; document.querySelector('[data-d="due"]').value = el.value; }
+      let re = false; draft.items.forEach((it) => { if (it.d1 === old) { it.d1 = el.value; re = true; } }); if (re) renderItems();
+    }
+    changed();
+  } else if (el.dataset.k) {
+    const it = draft.items[+el.dataset.i], k = el.dataset.k; if (!it) return;
+    draft.sample = false;
+    if (k === 'tax' || k === 'amount') it[k] = liveNum(el); else it[k] = el.value;
+    if (k === 'product') { renderItems(); }
+    changed();
+  }
+});
+$('items').addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (!b) return; draft.items.splice(+b.dataset.del, 1); draft.sample = false; renderItems(); changed(); });
+$('addItem').addEventListener('click', () => { draft.items.push(newItem(draft.date, draft.items[draft.items.length - 1])); draft.sample = false; renderItems(); changed(); const last = $('items').lastElementChild; if (last) last.querySelector('[data-k="desc"]').focus(); });
+let clearArm = 0;
+$('clear').addEventListener('click', (e) => {
+  const b = e.currentTarget;
+  if (!clearArm) { clearArm = setTimeout(() => { clearArm = 0; b.textContent = 'Kosongkan form'; }, 3000); b.textContent = 'Klik lagi untuk mengosongkan'; return; }
+  clearTimeout(clearArm); clearArm = 0; b.textContent = 'Kosongkan form';
+  draft = blankDraft(); syncAll(); changed();
+});
+$('hist').addEventListener('click', async (e) => {
+  const p = e.target.closest('[data-pdf]'), d = e.target.closest('[data-dup]');
+  if (p) { const en = hist[+p.dataset.pdf]; const err = await printEntry(en); msg(err || 'PDF ' + en.number + ' diunduh (cetakan ke-' + en.prints + ').', err ? 'err' : 'ok'); }
+  if (d) { const en = hist[+d.dataset.dup]; draft = clone(en.inv); syncAll(); persist(); msg('Data ' + en.number + ' disalin ke form. Saat diterbitkan, invoice ini mendapat nomor baru.', 'ok'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+$('issue').addEventListener('click', issue);
+$('toPreview').addEventListener('click', () => $('preview').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+$('logoFile').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 600 / im.naturalWidth, 240 / im.naturalHeight), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h);
+      set.logo = { png: c.toDataURL('image/png'), w, h }; setLogoImg(); syncAll(); persist(true);
+    };
+    im.onerror = () => msg('File logo tidak bisa dibaca. Pakai PNG atau JPG.', 'err');
+    im.src = r.result;
+  };
+  r.readAsDataURL(f); e.target.value = '';
+});
+$('logoDel').addEventListener('click', () => { set.logo = null; setLogoImg(); syncAll(); persist(true); });
+$('backup').addEventListener('click', async () => {
+  const data = JSON.stringify({ app: 'invoice-travel', version: 1, savedAt: new Date().toISOString(), settings: set, history: hist, draft }, null, 1);
+  const err = await deliver(new Blob([data], { type: 'application/json' }), 'Backup Invoice Travel ' + today() + '.json');
+  msg(err || 'Backup tersimpan.', err ? 'err' : 'ok');
+});
+$('restore').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  f.text().then((t) => {
+    const d = JSON.parse(t);
+    if (!d || d.app !== 'invoice-travel' || !d.settings || !Array.isArray(d.history)) throw new Error('bad');
+    set = Object.assign(DEF_SET(), d.settings); hist = d.history; if (d.draft && Array.isArray(d.draft.items) && d.draft.items.length) draft = d.draft;
+    setLogoImg(); syncAll(); persist(true); msg('Backup dipulihkan: ' + hist.length + ' invoice di Riwayat.', 'ok');
+  }).catch(() => msg('File itu bukan backup Invoice Travel.', 'err'));
+  e.target.value = '';
+});
+
+setLogoImg(); syncAll();
+const ro = new ResizeObserver(() => schedule()); ro.observe($('pages'));
+if (document.fonts) { for (const f of ['9px Arimo', 'bold 9px Arimo', 'italic 9px Arimo']) document.fonts.load(f).catch(() => {}); document.fonts.ready.then(() => schedule()); }
+window.__inv = { layout, buildPdf, terbilang, get draft() { return draft; }, get set() { return set; }, get hist() { return hist; } };
+}
+</script>
+</body>
+</html>
