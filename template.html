@@ -40,7 +40,7 @@
   .aksi .cetak:disabled { background: #9ccfae; }
   .prev { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; position: sticky; top: 16px; }
   .kertas { background: #fff; padding: 8px 6px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
-  #pratinjau { display: block; }
+  #pratinjau { display: block; image-rendering: auto; }
   .brg { display: grid; grid-template-columns: 1fr 52px 92px 30px; gap: 4px; margin-bottom: 4px; align-items: center; }
   .brg .btn { padding: 7px 0; }
   details summary { cursor: pointer; }
@@ -196,7 +196,10 @@ Telp. 0812-3456-7890</textarea>
     <div class="row">
       
       <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
+      <div style="flex:2"><label>Huruf saat dicetak</label>
+        <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Sama persis dengan pratinjau</option></select></div>
     </div>
+    <div class="ket" style="margin-top:6px">Pratinjau memakai huruf struk dengan angka 0 polos. Kalau huruf printer Anda berbeda (mis. angka 0 bergaris), pilih <b>Sama persis dengan pratinjau</b>: struk dikirim sebagai gambar, jadi cetaknya sedikit lebih lama.</div>
     <details style="margin-top:8px">
       <summary class="ket">Pengaturan lain</summary>
       <div class="row">
@@ -280,6 +283,12 @@ const OPSI_GARIS = [["-", "- - - - Putus-putus"], ["=", "= = = = Ganda"], [".", 
 const garisTeks = (ch, w) => ch ? ulang(ch, w) : "";
 const opsiHTML = (list, val) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(val) ? " selected" : ""}>${esc(t)}</option>`).join("");
 
+/* ---------- huruf struk 12x24 titik (seukuran Font A printer; huruf sans ramping, angka 0 polos tanpa titik/garis) ----------
+   95 karakter ASCII (spasi s/d ~), tiap karakter 24 baris × 12 titik = 3 digit heks per baris */
+const HURUF_HEX = "0000000000000000000000000000000000000000000000000000000000000000000000000000600600600600600600600600600600600600000000000600600600000000000000001981981981981981981981900000000000000000000000000000000000000000000000000000000c80880880883fc3fe0981981901107fc3fc1101303303200200000000000000000600601f83fc36c36c3603601e01f807c06c06426666436c3fc1f80600600000000000000003047846cc4c84d84d06f07a03e007c05e0f60b21b213233621e20c0000000000000000000600f01981981181901f01e01c83cc2cc6686786386383383fe1c60000000000000000600600600600600600600600000000000000000000000000000000000000000000000000300300600600400c00c00c00c00c00800800800800c00c00c00c00c00600600600300300c00c00600600600300300300300300300100300300300300300300300600600600c00c00600601681f80f00600f00900900000000000000000000000000000000000000000000000000000000000600600600600603fc3fc0600600600600600000000000000000000000000000000000000000000000000000000000000000000000e00c00c00c00801801801000000000000000000000000000000000000003fc3fc00000000000000000000000000000000000000000000000000000000000000000000000000000006006006006000000000000000000c00c0180180180300300300600600400c00c00801801801003003000000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f00000000000000000000200600e03e03a00200200200200200200200200200200703fc3fc0000000000000000000f01f819830c30c00c00c0180180300700e00c01801803803fc3fc0000000000000000000f01f819830c30c00c00803807007801c00c00c30c30c39c1f80f00000000000000000000100380380780780580d80981981183183183fc3fc0180180180100000000000000000001f81f83803003003003603f83f830c00c00c00c30c30c3981f80f00000000000000000000700f81d818c1003003703f839830c30c30c30c30c18c1980f80700000000000000000003fc3fc00c0080180180300300200600600600400c00c00c00c00c00000000000000000000f01f819830c30c30c3081f80f01f830c30c30c30c30c39c1f80f00000000000000000000e01f819831830c30c30c30c30c19c1fc0ec00c00c3181981f00e00000000000000000000000000000000600600600600000000000000000000600600600600000000000000000000000000000000600600600600000000000000000000600600600c00c00c00c008000000000000000000c01c0780e03c03003003c01e007801c00c0000000000000000000000000000000000000000003fc3fc0000000000003fc3fc0000000000000000000000000000000000000000003003801e007003c00c00c03c0701e03803000000000000000000000000000000f01f839830c30c20c00c0180380300600600400000000c00c00400000000000000000f01d818c30430427e2de69e79e79a7967967167967b47b42d82003003081f80f00000000000600600f00f00f00901981981981981983fc3fc30c2046066064020000000000000000003e03f83f830c30c30c30c3383f03f830c30c30630430c3fc3f83e00000000000000000000701f81dc38c30c30030030030030030030030430c38c1dc0f80700000000000000000003c03f03f831830c30c30c30c30c30c30c30c30c30c3183f83f03c00000000000000000003fc3fc3fc3003003003003003f83f83003003003003003fc3fc3fc0000000000000000001fc3fc3fc3003003003003003003fc3fc3003003003003003001000000000000000000000701f81d838c30c30030030033c33c33c30c30c30c38c1dc0f807000000000000000000030830c30c30c30c30c30c3fc3fc3fc30c30c30c30c30c30c30c30c0000000000000000001f83f81f80600600600600600600600600600600600601f83f81f80000000000000000000780780780180180180180180180180180180183183181b81f00e000000000000000000030430c3183183303303603e03e03e03b033031831831c30c30e3060000000000000000001001801801801801801801801801801801801801801801fc1fc1fc00000000000000000030c30c39c39c39c39c2fc2fc2fc26c26c26c20c20c20c20c20c20400000000000000000030838c38c38c38c3cc3cc34c36c36c32c33c33c33c31c31c31c30c0000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f00000000000000000003e03f83fc30c30c30c30c30c31c3f83f03003003003003003003000000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f006003003c01c0080003e03f83fc30c30c30c30c30c3f83f833033031831831830c30c3040000000000000000000f01f839c30c30c3003001c01f007801c00c00c20c30c39c1f80f00000000000000000003fc7fe3fc06006006006006006006006006006006006006006006000000000000000000030c30c30c30c30c30c30c30c30c30c30c30c30c30c30c3981f80f000000000000000000060660660630c30c30c30c1181981981980900f00f00f00600600600000000000000000004026066066066066066662642642f43fc3fc39c39c39c39c39c10800000000000000000020430c30c1981980f00f00e00600600f00f019819830c30c30c20400000000000000000020460c30c30c1981980b00f00f00600600600600600600600600600000000000000000003fc3fc3fc00c0180180300300600600c00c01803803003fc7fe3fc0000000000000000f80f80c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00f80f83003001001801800c00c00c006006006003003001001801800800c00c0000000000000001f01f00300300300300300300300300300300300300300300300300300300300301f01f00000600600f00f00b009019819810810830c30c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007fe0000000000c00600200000000000000000000000000000000000000000000000000000000000000000000000000000601f01f83181180180f81f83183183183183383ee1cc0000000000000003003003003003203783f838c30c30c30c30c30c30c30c38c3983f81700000000000000000000000000000600f81f830c30c30030030030030030c30c1981f80f000000000000000000c00c00c00c00c1ec1fc31c30c30c30c30c30c30c30c31c39c1fc0e80000000000000000000000000000600f01f830c30c30c3fc3fc30030030030c19c1f80f000000000000000007c07c0c00c00c03fc3fc0c00c00c00c00c00c00c00c00c00c00c00c00000000000000000000000000000001ec1fc31c30c30c30c30c30c30c30c31c1fc1ec04c00c1081981f80f03003003003003203783f838c30c30c30c30c30c30c30c30c30c30c1080000000000000000600600000000001e01e00600600600600600600600600600603fc3fc0000000000000000300300000000001f01f00300300300300300300300300300300300300300300703e03c018018018018018018c1981981b01e01e01e01e01b01b019819818c10c0000000000000001e01e006006006006006006006006006006006006006006007003c01c0000000000000000000000000000083dc3fc36c3642642642642642642642642642642640000000000000000000000000000203783f838c30c30c30c30c30c30c30c30c30c30c1080000000000000000000000000000600f01f830c30c30c30c30c30c30c30c30c1981f80f00000000000000000000000000000203783f838c30c30c30c30c30c30c30c38c3983f83703003003003003000000000000000001ec1fc31c30c30c30c30c30c30c30c31c39c1fc0ec00c00c00c00c00c0000000000000181bc1fc1c01c01801801801801801801801801800800000000000000000000000000000000f01f81081001801e00f007801c00c30c3181f80f00000000000000000000800c00c00c03f81f80c00c00c00c00c00c00c00c00c00c80f807800000000000000000000000000000030c30c30c30c30c30c30c30c30c30c31c19c1fc0e800000000000000000000000000000030c30c30c30c1181981981980b00f00f00e00600600000000000000000000000000000006066066066466642642f43fc3bc39c39c39c39c10800000000000000000000000000000030c1181981900f00e00600e00f019019811830c20400000000000000000000000000000020430c30c30c1081981981980d00f00f00600600600600400c03803800000000000000003fc1f80180100300600600c00c01801803003fc3fc00000000000000003c07c0600600600600600600600600c01801c00c006006006006006006006006007c03c0600600600600600600600600600600600600600600600600600600600600600600600603c03e00600600600600600600600600300180380300600600600600600600600603e03c00000000000000000000000001803e427c018000000000000000000000000000000000000";
+const HURUF = Array.from({ length: 95 }, (_, c) => Uint16Array.from({ length: 24 }, (_, r) => parseInt(HURUF_HEX.substr((c * 24 + r) * 3, 3), 16)));
+const glyph = ch => { const c = ch.charCodeAt(0); return HURUF[(c >= 32 && c <= 126 ? c : 63) - 32]; };
+
 /* ---------- kertas & huruf printer ---------- */
 const DOTS = { "58": 384, "80": 576 };
 const kolomPrinter = (dots, fontB) => fontB ? Math.floor(dots / 9) : Math.floor(dots / 12);
@@ -361,37 +370,65 @@ function dokumenKeEscPos(dok, o) {
   }
   return new Uint8Array(b);
 }
-/* → gambar kanvas yang meniru hasil printer (untuk pratinjau, PNG, PDF) */
+/* → gambar kanvas hasil cetak, titik demi titik (untuk pratinjau, PNG, PDF, dan cetak "sama persis") */
 function dokumenKeKanvas(dok, o) {
   const dots = o.dots, sel = SEL(!!o.fontB);
   let H = 12;
   dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.teks !== undefined ? (it.tinggi === 2 ? sel.lh + sel.h : sel.lh) : it.raster ? it.raster.h : it.feed || 0; });
   H += sel.lh * 2;
   const c = document.createElement("canvas"); c.width = dots; c.height = H;
-  const x = c.getContext("2d");
-  x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H); x.fillStyle = "#000";
-  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic";
+  const x = c.getContext("2d"), img = x.createImageData(dots, H), p = img.data;
+  p.fill(255);
+  const hitam = (xx, yy) => { if (xx >= 0 && xx < dots && yy >= 0 && yy < H) { const k = (yy * dots + xx) * 4; p[k] = p[k + 1] = p[k + 2] = 0; } };
+  const tulis = (teks, y, tinggi, tebal) => {
+    const t = asciiAman(teks);
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] === " ") continue;
+      const g = glyph(t[i]);
+      for (let r = 0; r < 24; r++) {
+        let bit = g[r]; if (tebal) bit |= bit >> 1;   // tebal = digeser 1 titik, seperti mode tebal printer
+        if (!bit) continue;
+        for (let k = 0; k < 12; k++) if (bit & (0x800 >> k)) for (let s = 0; s < tinggi; s++) hitam(i * sel.w + k, y + r * tinggi + s);
+      }
+    }
+  };
   let y = 8;
   for (const it of dok) {
-    if (typeof it === "string") {
-      const t = asciiAman(it);
-      for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
-      y += sel.lh;
-    } else if (it.teks !== undefined) {
-      const t = asciiAman(it.teks), t2 = it.tinggi === 2;
-      x.save(); x.translate(0, y); x.scale(1, t2 ? 2 : 1);
-      for (let i = 0; i < t.length; i++) if (t[i] !== " ") {
-        x.fillText(t[i], i * sel.w, sel.h * 0.8, sel.w + 0.5);
-        if (it.tebal) x.fillText(t[i], i * sel.w + 1, sel.h * 0.8, sel.w + 0.5);   // tebal: digambar dua kali bergeser 1 titik
-      }
-      x.restore(); y += t2 ? sel.lh + sel.h : sel.lh;
-    } else if (it.raster) {
-      const { bits, wB, h } = it.raster, d = x.getImageData(0, y, dots, h), p = d.data;
-      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < dots; xx++) if (bits[yy * wB + (xx >> 3)] & (0x80 >> (xx & 7))) { const k = (yy * dots + xx) * 4; p[k] = p[k + 1] = p[k + 2] = 0; }
-      x.putImageData(d, 0, y); y += h;
+    if (typeof it === "string") { tulis(it, y, 1, false); y += sel.lh; }
+    else if (it.teks !== undefined) { const t2 = it.tinggi === 2; tulis(it.teks, y, t2 ? 2 : 1, !!it.tebal); y += t2 ? sel.lh + sel.h : sel.lh; }
+    else if (it.raster) {
+      const { bits, wB, h } = it.raster;
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < dots; xx++) if (bits[yy * wB + (xx >> 3)] & (0x80 >> (xx & 7))) hitam(xx, y + yy);
+      y += h;
     } else if (it.feed) y += it.feed;
   }
+  x.putImageData(img, 0, 0);
   return c;
+}
+/* → ESC/POS dari kanvas (cetak "sama persis dengan pratinjau"): baris putih dikirim sebagai maju kertas */
+function kanvasKeEscPos(c, o) {
+  const W = c.width, H = c.height, wB = W >> 3, d = c.getContext("2d").getImageData(0, 0, W, H).data;
+  const rows = new Uint8Array(H * wB), kosong = new Uint8Array(H);
+  for (let y = 0; y < H; y++) {
+    let ada = 0;
+    for (let xb = 0; xb < wB; xb++) { let v = 0; for (let k = 0; k < 8; k++) if (d[(y * W + xb * 8 + k) * 4] < 128) v |= 0x80 >> k; rows[y * wB + xb] = v; ada |= v; }
+    kosong[y] = ada ? 0 : 1;
+  }
+  let akhir = H; while (akhir > 0 && kosong[akhir - 1]) akhir--;
+  const b = [], maju = n => { while (n > 0) { const k = Math.min(255, n); b.push(0x1B, 0x4A, k); n -= k; } };
+  for (let s = 0; s < (o.salinan || 1); s++) {
+    b.push(0x1B, 0x40, 0x1B, 0x61, 0);
+    let y = 0;
+    while (y < akhir) {
+      if (kosong[y]) { let n = 0; while (y < akhir && kosong[y]) { n++; y++; } maju(n); continue; }
+      const y0 = y; let n = 0; while (y < akhir && !kosong[y] && n < 24) { n++; y++; }
+      b.push(0x1D, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8);
+      for (let k = y0 * wB; k < (y0 + n) * wB; k++) b.push(rows[k]);
+    }
+    maju(16 + 32 * (o.feedBaris ?? 3));   // ruang putih + maju kertas setara mode huruf printer
+    if (o.potong) b.push(0x1D, 0x56, 0x42, 0);
+  }
+  return new Uint8Array(b);
 }
 
 /* ---------- simpan file ---------- */
@@ -731,8 +768,10 @@ async function cetak() {
   const bar = $("pBar"), isi = bar.firstElementChild; bar.style.display = "block"; isi.style.width = "0";
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
-    const { dok, fontB } = await buatDokumen();
-    await kirim(dokumenKeEscPos(dok, { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked }), f => isi.style.width = Math.round(f * 100) + "%");
+    const { dok, fontB, dots } = await buatDokumen();
+    const o = { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked };
+    const data = $("hurufCetak").value === "gambar" ? kanvasKeEscPos(dokumenKeKanvas(dok, { dots, fontB }), o) : dokumenKeEscPos(dok, o);
+    await kirim(data, f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
   } catch (e) {
     P.sibuk = false; statusPrinter(`Terhubung: ${P.nama}`, "on");
@@ -821,10 +860,12 @@ async function kirim(bytes, onProg) {
   if (!P.dev.gatt.connected || !P.ch) await sambungBLE(P.dev);
   const size = +$("pChunk").value, jeda = 8;
   for (let i = 0; i < bytes.length; i += size) {
-    const part = bytes.slice(i, i + size);
+    const part = bytes.slice(i, i + size), akhir = i + size >= bytes.length;
     for (let coba = 0; ; coba++) {
       try {
-        if (P.tanpaRespon && P.ch.writeValueWithoutResponse) await P.ch.writeValueWithoutResponse(part);
+        // potongan terakhir dengan konfirmasi bila bisa: memastikan semua data sudah sampai di printer
+        if (akhir && P.ch.properties && P.ch.properties.write && P.ch.writeValueWithResponse) await P.ch.writeValueWithResponse(part);
+        else if (P.tanpaRespon && P.ch.writeValueWithoutResponse) await P.ch.writeValueWithoutResponse(part);
         else if (P.ch.writeValueWithResponse) await P.ch.writeValueWithResponse(part);
         else await P.ch.writeValue(part);
         break;
