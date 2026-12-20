@@ -196,10 +196,10 @@ Telp. 0812-3456-7890</textarea>
     <div class="row">
       
       <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
-      <div style="flex:2"><label>Huruf saat dicetak</label>
+      <div style="flex:2;display:none" id="wadahHuruf"><label>Huruf saat dicetak</label>
         <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Sama persis dengan pratinjau</option></select></div>
     </div>
-    <div class="ket" style="margin-top:6px">Pratinjau memakai huruf struk dengan angka 0 polos. Kalau huruf printer Anda berbeda (mis. angka 0 bergaris), pilih <b>Sama persis dengan pratinjau</b>: struk dikirim sebagai gambar, jadi cetaknya sedikit lebih lama.</div>
+    <div class="ket" style="margin-top:6px;display:none" id="ketHuruf">Desain Kafe memakai huruf struk dengan angka 0 polos. Kalau huruf printer Anda berbeda (mis. angka 0 bergaris), pilih <b>Sama persis dengan pratinjau</b>: struk dikirim sebagai gambar, jadi cetaknya sedikit lebih lama.</div>
     <details style="margin-top:8px">
       <summary class="ket">Pengaturan lain</summary>
       <div class="row">
@@ -370,8 +370,41 @@ function dokumenKeEscPos(dok, o) {
   }
   return new Uint8Array(b);
 }
-/* → gambar kanvas hasil cetak, titik demi titik (untuk pratinjau, PNG, PDF, dan cetak "sama persis") */
-function dokumenKeKanvas(dok, o) {
+/* → gambar kanvas (pratinjau, PNG, PDF). Desain Kafe memakai huruf struk bitmap; desain lain tetap seperti sebelumnya. */
+function dokumenKeKanvas(dok, o) { return o.hurufStruk ? dokumenKeKanvasStruk(dok, o) : dokumenKeKanvasCourier(dok, o); }
+function dokumenKeKanvasCourier(dok, o) {
+  const dots = o.dots, sel = SEL(!!o.fontB);
+  let H = 12;
+  dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.teks !== undefined ? (it.tinggi === 2 ? sel.lh + sel.h : sel.lh) : it.raster ? it.raster.h : it.feed || 0; });
+  H += sel.lh * 2;
+  const c = document.createElement("canvas"); c.width = dots; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H); x.fillStyle = "#000";
+  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic";
+  let y = 8;
+  for (const it of dok) {
+    if (typeof it === "string") {
+      const t = asciiAman(it);
+      for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
+      y += sel.lh;
+    } else if (it.teks !== undefined) {
+      const t = asciiAman(it.teks), t2 = it.tinggi === 2;
+      x.save(); x.translate(0, y); x.scale(1, t2 ? 2 : 1);
+      for (let i = 0; i < t.length; i++) if (t[i] !== " ") {
+        x.fillText(t[i], i * sel.w, sel.h * 0.8, sel.w + 0.5);
+        if (it.tebal) x.fillText(t[i], i * sel.w + 1, sel.h * 0.8, sel.w + 0.5);   // tebal: digambar dua kali bergeser 1 titik
+      }
+      x.restore(); y += t2 ? sel.lh + sel.h : sel.lh;
+    } else if (it.raster) {
+      const { bits, wB, h } = it.raster, d = x.getImageData(0, y, dots, h), p = d.data;
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < dots; xx++) if (bits[yy * wB + (xx >> 3)] & (0x80 >> (xx & 7))) { const k = (yy * dots + xx) * 4; p[k] = p[k + 1] = p[k + 2] = 0; }
+      x.putImageData(d, 0, y); y += h;
+    } else if (it.feed) y += it.feed;
+  }
+  return c;
+}
+/* huruf struk bitmap 12x24, titik demi titik (juga dipakai untuk cetak "sama persis dengan pratinjau") */
+function dokumenKeKanvasStruk(dok, o) {
   const dots = o.dots, sel = SEL(!!o.fontB);
   let H = 12;
   dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.teks !== undefined ? (it.tinggi === 2 ? sel.lh + sel.h : sel.lh) : it.raster ? it.raster.h : it.feed || 0; });
@@ -725,9 +758,11 @@ function perbarui() {
     $("ketResto").style.display = gaya === "kafe" ? "none" : "block";
     $("ketTopping").style.display = gaya === "kafe" ? "block" : "none";
     $("lblPurpose").textContent = gaya === "kafe" ? "Category" : "Purpose";
+    $("wadahHuruf").style.display = gaya === "kafe" ? "block" : "none";
+    $("ketHuruf").style.display = gaya === "kafe" ? "block" : "none";
     document.querySelectorAll(".opt[data-uk]").forEach(b => b.classList.toggle("on", b.dataset.uk === $("ukuran").value));
     const { dok, dots, fontB, w } = await buatDokumen();
-    const c = dokumenKeKanvas(dok, { dots, fontB }), out = $("pratinjau");
+    const c = dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }), out = $("pratinjau");
     out.width = c.width; out.height = c.height; out.getContext("2d").drawImage(c, 0, 0);
     out.style.width = Math.min(innerWidth - 40, dots * (innerWidth < 820 ? 0.85 : 0.75)) + "px";
     $("infoKertas").textContent = `Kertas ${$("ukuran").value} mm · ${w} karakter per baris`;
@@ -736,8 +771,32 @@ function perbarui() {
 }
 document.querySelector(".wrap").addEventListener("input", e => { if (!["profilNama", "fileProfil", "logo"].includes(e.target.id) && !e.target.dataset.k) perbarui(); });
 $("logoAmbang").addEventListener("change", siapLogo);
-$("gayaSel").addEventListener("change", () => {
-  gaya = $("gayaSel").value; setParam("gaya", gaya);
+$("gayaSel").addEventListener("change", () => gantiDesain($("gayaSel").value));
+/* Tiap desain punya isian sendiri: berpindah desain tidak mengubah isian desain lain.
+   Desain yang baru pertama dibuka mulai dari isian awal + identitas toko (nama, alamat, logo, kasir). */
+const KUNCI_DESAIN = "templateStruk.perDesain.v1";
+const IKUT_SEMUA = ["ukuran", "gayaSel", "pFeed", "pChunk", "salinan", "pCut", "hurufCetak"];          // pengaturan printer & kertas: berlaku untuk semua desain
+const IDENTITAS = ["namaToko", "alamat", "alignHeader", "logoLebar", "logoAmbang", "kasir", "noStruk"]; // dibawa ke desain yang baru pertama dibuka
+let ISIAN_AWAL = null;
+function bacaDesain() { try { return JSON.parse(localStorage.getItem(KUNCI_DESAIN)) || {}; } catch (e) { return {}; } }
+function tulisDesain(d) { try { localStorage.setItem(KUNCI_DESAIN, JSON.stringify(d)); } catch (e) { pesan("⚠️ Penyimpanan penuh – pakai logo yang lebih kecil."); } }
+function isianDesain() { const st = ambilState(); IKUT_SEMUA.forEach(k => delete st.fields[k]); delete st.gaya; return st; }
+async function gantiDesain(baru) {
+  if (!DESAIN.some(d => d.id === baru)) return;
+  const simpanan = bacaDesain();
+  if (baru !== gaya) { simpanan[gaya] = isianDesain(); tulisDesain(simpanan); }
+  siapSimpan = false;
+  if (simpanan[baru]) await pasangState({ ...simpanan[baru], gaya: baru });
+  else {
+    const sekarang = ambilState(), f = { ...ISIAN_AWAL.fields };
+    IKUT_SEMUA.forEach(k => delete f[k]); IDENTITAS.forEach(k => { if (k in sekarang.fields) f[k] = sekarang.fields[k]; });
+    await pasangState({ fields: f, items: JSON.parse(JSON.stringify(ISIAN_AWAL.items)), logo: logoAsli, gaya: baru });
+    setelanAwal(baru);
+  }
+  siapSimpan = true;
+  $("gayaSel").value = gaya; setParam("gaya", gaya); perbarui();
+}
+function setelanAwal(gaya) {
   if (RESTO(gaya)) {   // setelan awal yang umum di struk restoran (bisa diubah lagi)
     if (!(+$("pajak").value)) $("pajak").value = 10;
     if ($("rSC").value === "") $("rSC").value = 5;
@@ -751,15 +810,14 @@ $("gayaSel").addEventListener("change", () => {
       if (["Terima kasih atas kunjungan Anda", "- Terimakasih Atas Kunjungan Anda -"].includes($("footer").value.trim())) $("footer").value = "Thank you";
     }
   }
-  perbarui();
-});
+}
 function pilihUkuran(u) { $("ukuran").value = u; setParam("ukuran", u); perbarui(); }
 function setParam(k, v) { try { const q = new URLSearchParams(location.search); q.set(k, v); history.replaceState(null, "", location.pathname + "?" + q); } catch (e) {} }
 setInterval(() => { if ($("tglMode").value === "auto") perbarui(); }, 30000);
 
 /* ===== CETAK & SIMPAN FILE ===== */
 const namaFile = ext => (($("noStruk").value || "struk").replace(/[^\w-]+/g, "_")) + "." + ext;
-async function kanvasStruk() { const { dok, dots, fontB } = await buatDokumen(); return dokumenKeKanvas(dok, { dots, fontB }); }
+async function kanvasStruk() { const { dok, dots, fontB } = await buatDokumen(); return dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }); }
 async function simpanGambar() { simpanPNG(await kanvasStruk(), namaFile("png")); }
 async function simpanPdf() { simpanPDF(await kanvasStruk(), namaFile("pdf"), (DOTS[$("ukuran").value] || 384) / 8); }
 async function cetak() {
@@ -770,7 +828,7 @@ async function cetak() {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
     const { dok, fontB, dots } = await buatDokumen();
     const o = { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked };
-    const data = $("hurufCetak").value === "gambar" ? kanvasKeEscPos(dokumenKeKanvas(dok, { dots, fontB }), o) : dokumenKeEscPos(dok, o);
+    const data = gaya === "kafe" && $("hurufCetak").value === "gambar" ? kanvasKeEscPos(dokumenKeKanvasStruk(dok, { dots, fontB }), o) : dokumenKeEscPos(dok, o);
     await kirim(data, f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
   } catch (e) {
@@ -911,7 +969,10 @@ async function pasangState(st) {
 function simpanOtomatis() {
   if (!siapSimpan) return;
   clearTimeout(tSimpan);
-  tSimpan = setTimeout(() => { try { localStorage.setItem(KUNCI_AUTO, JSON.stringify(ambilState())); } catch (e) { pesan("⚠️ Penyimpanan penuh – pakai logo yang lebih kecil."); } }, 400);
+  tSimpan = setTimeout(() => {
+    try { localStorage.setItem(KUNCI_AUTO, JSON.stringify(ambilState())); } catch (e) { pesan("⚠️ Penyimpanan penuh – pakai logo yang lebih kecil."); }
+    const d = bacaDesain(); d[gaya] = isianDesain(); tulisDesain(d);   // isian desain ini disimpan terpisah
+  }, 400);
 }
 function pesan(t) { $("okSimpan").textContent = t; clearTimeout(pesan.t); pesan.t = setTimeout(() => $("okSimpan").textContent = "", 3500); }
 function bacaProfil() { try { return JSON.parse(localStorage.getItem(KUNCI_PROFIL)) || {}; } catch (e) { return {}; } }
@@ -954,7 +1015,7 @@ $("fileProfil").addEventListener("change", e => {
 });
 function isianBaru() {
   if (!confirm("Kosongkan isian dan kembali ke contoh awal? (Struk yang disimpan dengan nama tidak terhapus.)")) return;
-  try { localStorage.removeItem(KUNCI_AUTO); } catch (e) {}
+  try { localStorage.removeItem(KUNCI_AUTO); localStorage.removeItem(KUNCI_DESAIN); } catch (e) {}
   siapSimpan = false; location.reload();
 }
 
@@ -963,9 +1024,10 @@ if (!navigator.serial) $("btnSerial").style.display = "none";
 renderBarang();
 (async () => {
   const q = new URLSearchParams(location.search);
+  ISIAN_AWAL = ambilState();   // isian contoh bawaan halaman, untuk desain yang baru pertama dibuka
   let st = null; try { st = JSON.parse(localStorage.getItem(KUNCI_AUTO)); } catch (e) {}
   if (st) await pasangState(st);
-  const gp = q.get("gaya"); if (gp && DESAIN.some(d => d.id === gp)) gaya = gp;
+  const gp = q.get("gaya"); if (gp && DESAIN.some(d => d.id === gp) && gp !== gaya) await gantiDesain(gp);
   $("gayaSel").value = gaya;
   const uq = q.get("ukuran"); if (uq === "58" || uq === "80") $("ukuran").value = uq;
   tampilProfil();
