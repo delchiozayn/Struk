@@ -1615,26 +1615,70 @@ function unduh(blob, nama) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function simpanPNG(c, nama) { c.toBlob(b => unduh(b, nama), "image/png"); }
-function simpanPDF(c, nama, lebarMm) {
-  const jpg = atob(c.toDataURL("image/jpeg", 0.95).split(",")[1]);
-  const W = lebarMm * 72 / 25.4, H = W * c.height / c.width;
-  const isi = `q ${W.toFixed(2)} 0 0 ${H.toFixed(2)} 0 0 cm /Im0 Do Q`;
-  const obj = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W.toFixed(2)} ${H.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,
-    null, `<< /Length ${isi.length} >>\nstream\n${isi}\nendstream`];
-  let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; const off = [];
-  obj.forEach((o, i) => {
-    off.push(pdf.length);
-    pdf += o === null
-      ? `${i + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n${jpg}\nendstream\nendobj\n`
-      : `${i + 1} 0 obj\n${o}\nendobj\n`;
+/* ---------- PDF teks asli (bukan gambar hasil scan) ----------
+   Tulisan disimpan sebagai teks (bisa dicari & disalin, tajam di semua ukuran):
+   huruf Courier seperti pratinjau, atau huruf struk 12×24 (desain dengan huruf struk).
+   Logo, QR, barcode, dan judul besar disimpan sebagai gambar 1-bit yang tajam. */
+const NAMA_GLYPH = ["space", "exclam", "quotedbl", "numbersign", "dollar", "percent", "ampersand", "quotesingle", "parenleft", "parenright", "asterisk", "plus", "comma", "hyphen", "period", "slash",
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "colon", "semicolon", "less", "equal", "greater", "question", "at",
+  ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "bracketleft", "backslash", "bracketright", "asciicircum", "underscore", "grave", ..."abcdefghijklmnopqrstuvwxyz", "braceleft", "bar", "braceright", "asciitilde"];
+function dokumenKePDF(dok, o) {
+  const dots = o.dots, sel = SEL(!!o.fontB), k = 72 / 203.2;             // 1 titik printer = 1/8 mm
+  const struk = !!o.hurufStruk && typeof HURUF !== "undefined";
+  let H = 12;
+  dok.forEach(it => { H += typeof it === "string" ? sel.lh : (it && it.teks !== undefined) ? (it.tinggi === 2 ? sel.lh + sel.h : sel.lh) : it.raster ? it.raster.h : it.feed || 0; });
+  H += sel.lh * 2;
+  const f = n => String(+n.toFixed(3)), teksPdf = t => asciiAman(t).replace(/\s+$/, "").replace(/[\\()]/g, m => "\\" + m);
+  const gambar = [], dipakai = { S1: new Set(), S2: new Set() }; let isi = "", y = 8;
+  for (const it of dok) {
+    const teks = typeof it === "string" ? it : (it && it.teks !== undefined ? it.teks : null);
+    if (teks !== null) {
+      const t2 = typeof it !== "string" && it.tinggi === 2, tb = typeof it !== "string" && !!it.tebal, s = teksPdf(teks), kali = t2 ? 2 : 1;
+      if (s.trim()) {
+        if (struk) for (const ch of asciiAman(teks)) dipakai[tb ? "S2" : "S1"].add(ch.charCodeAt(0));
+        if (struk) isi += `BT /${tb ? "S2" : "S1"} 1 Tf ${f(sel.w * k)} 0 0 ${f(sel.h * kali * k)} 0 ${f((H - y - 18.5 * kali * sel.h / 24) * k)} Tm (${s}) Tj ET\n`;
+        else isi += `BT /${tb ? "F2" : "F1"} 1 Tf ${f(sel.w / 0.6 * k)} 0 0 ${f(sel.h * 0.92 * kali * k)} 0 ${f((H - y - sel.h * 0.8 * kali) * k)} Tm (${s}) Tj ET\n`;
+      }
+      y += t2 ? sel.lh + sel.h : sel.lh;
+    } else if (it.raster) {
+      gambar.push(it.raster);
+      isi += `q ${f(dots * k)} 0 0 ${f(it.raster.h * k)} 0 ${f((H - y - it.raster.h) * k)} cm /Im${gambar.length - 1} Do Q\n`;
+      y += it.raster.h;
+    } else if (it.feed) y += it.feed;
+  }
+  const objs = [], tambah = s => (objs.push(s), objs.length), aliran = (d, data) => `<< ${d} /Length ${data.length} >>\nstream\n${data}\nendstream`;
+  const nCat = tambah(null), nPages = tambah(null), nPage = tambah(null), nIsi = tambah(aliran("", isi)), font = {};
+  if (struk) {
+    const t3 = (tebal, kode) => {   // hanya karakter yang dipakai yang disimpan (file kecil)
+      kode = [...kode].filter(c => c >= 32 && c <= 126).sort((a, b) => a - b); if (!kode.length) kode = [32];
+      const procs = kode.map(c => HURUF[c - 32]).map(g => {
+        let hex = "";
+        for (let r = 0; r < 24; r++) { let b = g[r]; if (tebal) b |= b >> 1; hex += ((b << 4) & 0xFFFF).toString(16).padStart(4, "0"); }
+        return tambah(aliran("", `12 0 0 -6 12 24 d1\nq 12 0 0 24 0 -5.5 cm\nBI /W 12 /H 24 /IM true /BPC 1 /D [1 0] /F /AHx ID\n${hex}>\nEI Q`));
+      });
+      const cmap = tambah(aliran("", "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfrange <20> <7E> <0020> endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end"));
+      return tambah(`<< /Type /Font /Subtype /Type3 /FontBBox [0 -6 12 24] /FontMatrix [0.0833333 0 0 0.0416667 0 0] /FirstChar 32 /LastChar 126 /Widths [${Array(95).fill(12).join(" ")}] /Encoding << /Type /Encoding /Differences [${kode.map(c => c + " /" + NAMA_GLYPH[c - 32]).join(" ")}] >> /CharProcs << ${kode.map((c, i) => `/${NAMA_GLYPH[c - 32]} ${procs[i]} 0 R`).join(" ")} >> /Resources << >> /ToUnicode ${cmap} 0 R >>`);
+    };
+    font.S1 = t3(false, dipakai.S1); font.S2 = t3(true, dipakai.S2);
+  } else {
+    font.F1 = tambah("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>");
+    font.F2 = tambah("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>");
+  }
+  const img = gambar.map(r => {
+    const wB = r.wB || Math.ceil(dots / 8); let data = "";
+    for (let i = 0; i < wB * r.h; i++) data += String.fromCharCode(r.bits[i] & 255);
+    return tambah(aliran(`/Type /XObject /Subtype /Image /Width ${wB * 8} /Height ${r.h} /ImageMask true /BitsPerComponent 1 /Decode [1 0]`, data));
   });
+  objs[nCat - 1] = `<< /Type /Catalog /Pages ${nPages} 0 R >>`;
+  objs[nPages - 1] = `<< /Type /Pages /Kids [${nPage} 0 R] /Count 1 >>`;
+  objs[nPage - 1] = `<< /Type /Page /Parent ${nPages} 0 R /MediaBox [0 0 ${f(dots * k)} ${f(H * k)}] /Resources << /Font << ${Object.entries(font).map(([n, i]) => `/${n} ${i} 0 R`).join(" ")} >> /XObject << ${img.map((i, n) => `/Im${n} ${i} 0 R`).join(" ")} >> >> /Contents ${nIsi} 0 R >>`;
+  let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; const off = [];
+  objs.forEach((s, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${s}\nendobj\n`; });
   const xref = pdf.length;
-  pdf += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("") +
-    `trailer\n<< /Size ${obj.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  const bytes = new Uint8Array(pdf.length);
-  for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
-  unduh(new Blob([bytes], { type: "application/pdf" }), nama);
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(v => String(v).padStart(10, "0") + " 00000 n \n").join("") +
+    `trailer\n<< /Size ${objs.length + 1} /Root ${nCat} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes = new Uint8Array(pdf.length); for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+  return bytes;
 }
 
 
@@ -1868,7 +1912,7 @@ setInterval(() => { if (blocks.some(b => b.type === "tanggal" && b.sumber === "a
 function namaFile(ext) { const n = blocks.find(b => b.type === "nomor"); return (n ? nomorStr(n) : "struk").replace(/[^\w-]+/g, "_") + "." + ext; }
 async function kanvasStruk() { const { dok, dots, fontB } = await buatDokumen(); return dokumenKeKanvas(dok, { dots, fontB }); }
 async function simpanGambar() { simpanPNG(await kanvasStruk(), namaFile("png")); }
-async function simpanPdf() { simpanPDF(await kanvasStruk(), namaFile("pdf"), (DOTS[G.ukuran] || 384) / 8); }
+async function simpanPdf() { const { dok, dots, fontB } = await buatDokumen(); unduh(new Blob([dokumenKePDF(dok, { dots, fontB })], { type: "application/pdf" }), namaFile("pdf")); }
 async function cetak() {
   if (!P.jenis || P.sibuk) return;
   info(""); P.sibuk = true;
