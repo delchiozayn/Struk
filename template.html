@@ -196,10 +196,10 @@ Telp. 0812-3456-7890</textarea>
     <div class="row">
       
       <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
-      <div style="flex:2;display:none" id="wadahHuruf"><label>Huruf saat dicetak</label>
-        <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Sama persis dengan pratinjau</option></select></div>
+      <div style="flex:2" id="wadahHuruf"><label>Huruf saat dicetak</label>
+        <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Seperti pratinjau &amp; PDF</option></select></div>
     </div>
-    <div class="ket" style="margin-top:6px;display:none" id="ketHuruf">Desain Kafe memakai huruf struk dengan angka 0 polos. Kalau huruf printer Anda berbeda (mis. angka 0 bergaris), pilih <b>Sama persis dengan pratinjau</b>: struk dikirim sebagai gambar, jadi cetaknya sedikit lebih lama.</div>
+    <div class="ket" style="margin-top:6px" id="ketHuruf"><b>Huruf bawaan printer</b>: cepat, bentuk huruf mengikuti printer. <b>Seperti pratinjau &amp; PDF</b>: huruf dicetak sama dengan pratinjau dan file PDF (dikirim sebagai gambar, sedikit lebih lama).</div>
     <details style="margin-top:8px">
       <summary class="ket">Pengaturan lain</summary>
       <div class="row">
@@ -373,6 +373,7 @@ function dokumenKeEscPos(dok, o) {
 /* → gambar kanvas (pratinjau, PNG, PDF). Desain Kafe memakai huruf struk bitmap; desain lain tetap seperti sebelumnya. */
 function dokumenKeKanvas(dok, o) { return o.hurufStruk ? dokumenKeKanvasStruk(dok, o) : dokumenKeKanvasCourier(dok, o); }
 function dokumenKeKanvasCourier(dok, o) {
+  const huruf = (x, t, px, py, mw) => { x.fillText(t, px, py, mw); if (o.tebalCetak) x.strokeText(t, px, py, mw); };
   const dots = o.dots, sel = SEL(!!o.fontB);
   let H = 12;
   dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.teks !== undefined ? (it.tinggi === 2 ? sel.lh + sel.h : sel.lh) : it.raster ? it.raster.h : it.feed || 0; });
@@ -380,19 +381,19 @@ function dokumenKeKanvasCourier(dok, o) {
   const c = document.createElement("canvas"); c.width = dots; c.height = H;
   const x = c.getContext("2d");
   x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H); x.fillStyle = "#000";
-  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic";
+  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic"; x.strokeStyle = "#000"; x.lineWidth = 0.9;
   let y = 8;
   for (const it of dok) {
     if (typeof it === "string") {
       const t = asciiAman(it);
-      for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
+      for (let i = 0; i < t.length; i++) if (t[i] !== " ") huruf(x, t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
       y += sel.lh;
     } else if (it.teks !== undefined) {
       const t = asciiAman(it.teks), t2 = it.tinggi === 2;
       x.save(); x.translate(0, y); x.scale(1, t2 ? 2 : 1);
       for (let i = 0; i < t.length; i++) if (t[i] !== " ") {
-        x.fillText(t[i], i * sel.w, sel.h * 0.8, sel.w + 0.5);
-        if (it.tebal) x.fillText(t[i], i * sel.w + 1, sel.h * 0.8, sel.w + 0.5);   // tebal: digambar dua kali bergeser 1 titik
+        huruf(x, t[i], i * sel.w, sel.h * 0.8, sel.w + 0.5);
+        if (it.tebal) huruf(x, t[i], i * sel.w + 1, sel.h * 0.8, sel.w + 0.5);   // tebal: digambar dua kali bergeser 1 titik
       }
       x.restore(); y += t2 ? sel.lh + sel.h : sel.lh;
     } else if (it.raster) {
@@ -802,8 +803,7 @@ function perbarui() {
     $("ketResto").style.display = gaya === "kafe" ? "none" : "block";
     $("ketTopping").style.display = gaya === "kafe" ? "block" : "none";
     $("lblPurpose").textContent = gaya === "kafe" ? "Category" : "Purpose";
-    $("wadahHuruf").style.display = gaya === "kafe" ? "block" : "none";
-    $("ketHuruf").style.display = gaya === "kafe" ? "block" : "none";
+
     document.querySelectorAll(".opt[data-uk]").forEach(b => b.classList.toggle("on", b.dataset.uk === $("ukuran").value));
     const { dok, dots, fontB, w } = await buatDokumen();
     const c = dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }), out = $("pratinjau");
@@ -872,7 +872,8 @@ async function cetak() {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
     const { dok, fontB, dots } = await buatDokumen();
     const o = { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked };
-    const data = gaya === "kafe" && $("hurufCetak").value === "gambar" ? kanvasKeEscPos(dokumenKeKanvasStruk(dok, { dots, fontB }), o) : dokumenKeEscPos(dok, o);
+    const data = $("hurufCetak").value !== "gambar" ? dokumenKeEscPos(dok, o)
+      : kanvasKeEscPos(gaya === "kafe" ? dokumenKeKanvasStruk(dok, { dots, fontB }) : dokumenKeKanvasCourier(dok, { dots, fontB, tebalCetak: true }), o);
     await kirim(data, f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
   } catch (e) {

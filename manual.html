@@ -133,7 +133,10 @@
       <div class="row">
         
         <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
+        <div style="flex:2"><label>Huruf saat dicetak</label>
+          <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Seperti pratinjau &amp; PDF</option></select></div>
       </div>
+      <div class="ket" style="margin-top:6px"><b>Huruf bawaan printer</b>: cepat, bentuk huruf mengikuti printer. <b>Seperti pratinjau &amp; PDF</b>: huruf dicetak sama dengan pratinjau dan file PDF (dikirim sebagai gambar, sedikit lebih lama).</div>
       <details style="margin-top:8px">
         <summary class="ket">Pengaturan lain</summary>
         <div class="row">
@@ -1584,6 +1587,7 @@ function dokumenKeEscPos(dok, o) {
 }
 /* → gambar kanvas yang meniru hasil printer (untuk pratinjau, PNG, PDF) */
 function dokumenKeKanvas(dok, o) {
+  const huruf = (x, t, px, py, mw) => { x.fillText(t, px, py, mw); if (o.tebalCetak) x.strokeText(t, px, py, mw); };   // cetak: Courier sedikit ditebalkan
   const dots = o.dots, sel = SEL(!!o.fontB);
   let H = 12;
   dok.forEach(it => { H += typeof it === "string" ? sel.lh : it.raster ? it.raster.h : it.feed || 0; });
@@ -1591,12 +1595,12 @@ function dokumenKeKanvas(dok, o) {
   const c = document.createElement("canvas"); c.width = dots; c.height = H;
   const x = c.getContext("2d");
   x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H); x.fillStyle = "#000";
-  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic";
+  x.font = `${Math.round(sel.h * 0.92)}px "Courier New", Courier, monospace`; x.textBaseline = "alphabetic"; x.strokeStyle = "#000"; x.lineWidth = 0.9;
   let y = 8;
   for (const it of dok) {
     if (typeof it === "string") {
       const t = asciiAman(it);
-      for (let i = 0; i < t.length; i++) if (t[i] !== " ") x.fillText(t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
+      for (let i = 0; i < t.length; i++) if (t[i] !== " ") huruf(x, t[i], i * sel.w, y + sel.h * 0.8, sel.w + 0.5);
       y += sel.lh;
     } else if (it.raster) {
       const { bits, wB, h } = it.raster, d = x.getImageData(0, y, dots, h), p = d.data;
@@ -1605,6 +1609,32 @@ function dokumenKeKanvas(dok, o) {
     } else if (it.feed) y += it.feed;
   }
   return c;
+}
+
+/* → ESC/POS dari kanvas (cetak "sama persis dengan pratinjau"): baris putih dikirim sebagai maju kertas */
+function kanvasKeEscPos(c, o) {
+  const W = c.width, H = c.height, wB = W >> 3, d = c.getContext("2d").getImageData(0, 0, W, H).data;
+  const rows = new Uint8Array(H * wB), kosong = new Uint8Array(H);
+  for (let y = 0; y < H; y++) {
+    let ada = 0;
+    for (let xb = 0; xb < wB; xb++) { let v = 0; for (let k = 0; k < 8; k++) if (d[(y * W + xb * 8 + k) * 4] < 128) v |= 0x80 >> k; rows[y * wB + xb] = v; ada |= v; }
+    kosong[y] = ada ? 0 : 1;
+  }
+  let akhir = H; while (akhir > 0 && kosong[akhir - 1]) akhir--;
+  const b = [], maju = n => { while (n > 0) { const k = Math.min(255, n); b.push(0x1B, 0x4A, k); n -= k; } };
+  for (let s = 0; s < (o.salinan || 1); s++) {
+    b.push(0x1B, 0x40, 0x1B, 0x61, 0);
+    let y = 0;
+    while (y < akhir) {
+      if (kosong[y]) { let n = 0; while (y < akhir && kosong[y]) { n++; y++; } maju(n); continue; }
+      const y0 = y; let n = 0; while (y < akhir && !kosong[y] && n < 24) { n++; y++; }
+      b.push(0x1D, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8);
+      for (let k = y0 * wB; k < (y0 + n) * wB; k++) b.push(rows[k]);
+    }
+    maju(16 + 32 * (o.feedBaris ?? 3));   // ruang putih + maju kertas setara mode huruf printer
+    if (o.potong) b.push(0x1D, 0x56, 0x42, 0);
+  }
+  return new Uint8Array(b);
 }
 
 /* ---------- simpan file ---------- */
@@ -1683,7 +1713,7 @@ function dokumenKePDF(dok, o) {
 
 
 /* ===== DATA ===== */
-const G0 = { ukuran: "58", garis: "-", pFont: "A", pFeed: "3", pChunk: "100", pCut: false };
+const G0 = { ukuran: "58", garis: "-", pFont: "A", pFeed: "3", pChunk: "100", pCut: false, hurufCetak: "printer" };
 let G = { ...G0 }, blocks = [], aktif = null;
 const uid = () => Math.random().toString(36).slice(2, 9);
 const RATA = [["left", "Kiri"], ["center", "Tengah"], ["right", "Kanan"]];
@@ -1904,7 +1934,7 @@ function perbarui() {
 function semua() { renderEditor(); perbarui(); }
 function pilihUkuran(u) { G.ukuran = u; perbarui(); }
 $("gGaris").addEventListener("change", () => { G.garis = $("gGaris").value; perbarui(); });
-["pFeed", "pChunk"].forEach(id => $(id).addEventListener("change", () => { G[id] = $(id).value; perbarui(); }));
+["pFeed", "pChunk", "hurufCetak"].forEach(id => $(id).addEventListener("change", () => { G[id] = $(id).value; perbarui(); }));
 $("pCut").addEventListener("change", () => { G.pCut = $("pCut").checked; perbarui(); });
 setInterval(() => { if (blocks.some(b => b.type === "tanggal" && b.sumber === "auto")) perbarui(); }, 30000);
 
@@ -1919,8 +1949,9 @@ async function cetak() {
   const bar = $("pBar"), isi = bar.firstElementChild; bar.style.display = "block"; isi.style.width = "0";
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
-    const { dok, fontB } = await buatDokumen();
-    await kirim(dokumenKeEscPos(dok, { fontB, salinan: +$("salinan").value, feedBaris: +G.pFeed, potong: G.pCut }), f => isi.style.width = Math.round(f * 100) + "%");
+    const { dok, fontB, dots } = await buatDokumen();
+    const o = { fontB, salinan: +$("salinan").value, feedBaris: +G.pFeed, potong: G.pCut };
+    await kirim(G.hurufCetak === "gambar" ? kanvasKeEscPos(dokumenKeKanvas(dok, { dots, fontB, tebalCetak: true }), o) : dokumenKeEscPos(dok, o), f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
     let naik = false; blocks.forEach(b => { if (b.type === "nomor" && b.otomatis) { b.angka = Math.floor(b.angka) + 1; naik = true; } });
     if (naik) semua();
@@ -2047,7 +2078,7 @@ function pasang(d) {
     if (n.type === "gambar" && n.lebarPct && ![35, 50, 60, 90].includes(+n.lebarPct)) n.lebarPct = 60;
     return n;
   });
-  $("gGaris").value = G.garis; $("pFeed").value = G.pFeed; $("pChunk").value = G.pChunk; $("pCut").checked = !!G.pCut;
+  $("gGaris").value = G.garis; $("pFeed").value = G.pFeed; $("pChunk").value = G.pChunk; $("pCut").checked = !!G.pCut; $("hurufCetak").value = G.hurufCetak || "printer";
 }
 function eksporDesain() { unduh(new Blob([JSON.stringify({ app: "struk-manual", v: 2, G, blocks })], { type: "application/json" }), "desain-struk.json"); }
 $("fileDesain").addEventListener("change", e => {

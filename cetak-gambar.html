@@ -100,7 +100,7 @@
       <div><label>Ketebalan huruf</label>
         <select id="tebal"><option value="auto">Otomatis</option><option value="0">Normal</option><option value="1">Tebal</option></select></div>
       <div><label>Cara cetak</label>
-        <select id="mode"><option value="teks">Teks PDF</option><option value="susun">Susun ulang</option><option value="persis">Persis (diperkecil)</option></select></div>
+        <select id="mode"><option value="persis">Persis seperti file</option><option value="susun">Susun ulang</option><option value="teks">Huruf printer</option></select></div>
     </div>
     <div class="ket" id="ketMode" style="margin-top:6px"></div>
     <label class="chk"><input type="checkbox" id="autoCrop" checked> Ambil bagian struk saja (buang status bar &amp; tombol aplikasi)</label>
@@ -868,25 +868,31 @@ const DOTS = { "58": 384, "80": 576 };
 
 /* ===== pengaturan (tersimpan di browser) ===== */
 const KUNCI = "cetakGambar.v1";
-const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", modePdf: "teks", autoCrop: true, pFeed: "160", pChunk: "100", pCut: false };
+const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", modePdf2: "", autoCrop: true, pFeed: "160", pChunk: "100", pCut: false };
 let S = { ...S0 };
 try { S = { ...S0, ...JSON.parse(localStorage.getItem(KUNCI) || "{}") }; } catch (e) {}
 if (!["80", "120", "160", "200"].includes(S.pFeed)) S.pFeed = S0.pFeed;   // dulu dalam "baris"
 const simpanS = () => { try { localStorage.setItem(KUNCI, JSON.stringify(S)); } catch (e) {} };
 
 /* mode aktif: PDF yang berisi teks punya pilihan sendiri (bawaan: teks PDF + huruf printer) */
-const modeAktif = () => PDF_TEKS ? S.modePdf : (S.mode === "teks" ? "susun" : S.mode);
+/* PDF yang lebarnya sudah seukuran struk (mis. PDF dari Template Struk / Struk Manual) → bawaan "Persis seperti file" */
+let PDF_LEBAR_PT = 0;
+const pdfSempit = () => SUMBER_PDF && PDF_LEBAR_PT > 0 && PDF_LEBAR_PT * 25.4 / 72 <= ((DOTS[S.ukuran] || 384) === 384 ? 60 : 84);
+const modeAktif = () => {
+  if (SUMBER_PDF) { let m = S.modePdf2 || (pdfSempit() ? "persis" : "susun"); if (m === "teks" && !PDF_TEKS) m = "susun"; return m; }
+  return S.mode === "teks" ? "susun" : S.mode;
+};
 const KET_MODE = {
-  teks: "Teks diambil <b>langsung dari PDF</b> (tanpa OCR, angka pasti sama), lalu dicetak dengan <b>huruf printer</b>: paling tajam dan paling cepat. Logo, QR, dan garis tetap ikut sebagai gambar.",
-  susun: "Tampilan asli (jenis huruf, tebal, logo) <b>disusun ulang</b> selebar kertas supaya huruf tetap besar.",
-  persis: "Seluruh halaman <b>diperkecil</b> selebar kertas apa adanya. Huruf bisa sangat kecil."
+  teks: "Teks diambil langsung dari PDF (tanpa OCR), lalu dicetak dengan <b>huruf bawaan printer</b> (bukan huruf PDF): paling cepat. Logo, QR, dan garis tetap ikut sebagai gambar.",
+  susun: "Huruf asli file (jenis huruf, tebal, logo) <b>disusun ulang</b> selebar kertas supaya huruf tetap besar.",
+  persis: "Dicetak <b>persis seperti file</b>: huruf, tata letak, dan garisnya sama dengan PDF/gambar, dibuat selebar kertas. Paling cocok untuk PDF struk yang lebarnya sudah seukuran kertas, misalnya PDF dari Template Struk atau Struk Manual."
 };
 function tandaiPilihan() {
   document.querySelectorAll("#pilUkuran .opt").forEach(b => b.classList.toggle("on", b.dataset.v === S.ukuran));
   document.querySelectorAll("#pilHuruf .opt").forEach(b => b.classList.toggle("on", b.dataset.v === S.huruf));
   const m = modeAktif();
   $("pilHuruf").style.opacity = m === "susun" ? 1 : .45;
-  $("tebal").disabled = m !== "susun";
+  $("tebal").disabled = !(m === "susun" || (m === "persis" && SUMBER_PDF));
   $("mode").querySelector('option[value="teks"]').disabled = !PDF_TEKS;
   $("mode").value = m;
   $("ketMode").innerHTML = KET_MODE[m] + (SUMBER_PDF && !PDF_TEKS ? " PDF ini hasil scan (gambar), jadi pilihan teks PDF tidak tersedia." : "");
@@ -894,7 +900,7 @@ function tandaiPilihan() {
 document.querySelectorAll("#pilUkuran .opt").forEach(b => b.onclick = () => { S.ukuran = b.dataset.v; ubah(); });
 document.querySelectorAll("#pilHuruf .opt").forEach(b => b.onclick = () => { S.huruf = b.dataset.v; ubah(); });
 ["tebal", "pFeed", "pChunk"].forEach(id => { $(id).value = S[id]; $(id).onchange = () => { S[id] = $(id).value; ubah(); }; });
-$("mode").onchange = () => { if (PDF_TEKS) S.modePdf = $("mode").value; else S.mode = $("mode").value; ubah(); };
+$("mode").onchange = () => { if (SUMBER_PDF) S.modePdf2 = $("mode").value; else S.mode = $("mode").value; ubah(); };
 $("autoCrop").checked = !!S.autoCrop; $("autoCrop").onchange = () => { S.autoCrop = $("autoCrop").checked; ubah(); };
 $("pCut").checked = !!S.pCut; $("pCut").onchange = () => { S.pCut = $("pCut").checked; simpanS(); };
 function ubah() { simpanS(); tandaiPilihan(); jadwalkan(); }
@@ -992,7 +998,7 @@ async function renderPdf(baru) {
     }
     oy += pc.height + jarak; pc.width = pc.height = 0; p.cleanup();
   }
-  SUMBER = c; SUMBER_PDF = true; PDF_TEKS = adaTeks ? teks : null;
+  SUMBER = c; SUMBER_PDF = true; PDF_TEKS = adaTeks ? teks : null; PDF_LEBAR_PT = lebarPt;
   tampilHalaman();
   infoPdf(`📄 PDF ${PDF.numPages} halaman` + (PDF.numPages > 1 ? ` · ${HAL_PILIH.length} dipilih (ketuk untuk memilih)` : "") +
     (adaTeks ? " · <b>berisi teks asli</b> ✓" : " · hasil scan (gambar)"));
@@ -1029,6 +1035,7 @@ function jadwalkan() { clearTimeout(tProses); tProses = setTimeout(proses, 120);
 function proses() {
   if (!SUMBER) return;
   const p = kotakPotong(), dots = DOTS[S.ukuran] || 384;
+  if (modeAktif() === "persis" && SUMBER_PDF && PDF) { prosesPersisPdf(dots); return; }
   const data = SUMBER.getContext("2d").getImageData(p.x, p.y, p.w, p.h);
   const opt = { dots, target: +S.huruf, tebal: S.tebal, autoCrop: !!S.autoCrop }, m = modeAktif();
   let R;
@@ -1044,6 +1051,41 @@ function proses() {
   else { if (R.info.gelap) ket.push("warna gelap dibalik"); if (R.info.rata) ket.push("cahaya foto diratakan"); if (R.info.miring) ket.push(`miring ${Math.abs(R.info.miring).toFixed(1).replace(".", ",")}° diluruskan`); }
   $("infoKertas").textContent = ket.join(" · ");
   $("infoGambar").textContent = (SUMBER_PDF ? "PDF dirender " : "") + `${SUMBER.width} × ${SUMBER.height} px` + (S.autoCrop && R.info.crop && R.info.crop.auto ? " · kotak biru = bagian struk yang dipakai" : "");
+  $("btnPng").disabled = false; $("btnLangsung").disabled = !P.jenis || P.sibuk;
+}
+/* PDF "persis seperti file": halaman dirender langsung pada resolusi printer (lebar halaman = lebar cetak),
+   jadi huruf & tata letaknya sama dengan PDF. Garis huruf yang tipis (mis. Courier) ditebalkan 1 titik. */
+let tokenPersis = 0;
+async function prosesPersisPdf(dots) {
+  const tok = ++tokenPersis, hal = [];
+  for (const n of HAL_PILIH) hal.push(await PDF.getPage(n));
+  const vp1 = hal.map(p => p.getViewport({ scale: 1 })), lebarPt = Math.max(...vp1.map(v => v.width)), sc = dots / lebarPt;
+  const H = vp1.reduce((t, v) => t + Math.ceil(v.height * sc), 0) + 16 * (hal.length - 1);
+  const c = document.createElement("canvas"); c.width = dots; c.height = H;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, dots, H);
+  let oy = 0;
+  for (const p of hal) {
+    const vp = p.getViewport({ scale: sc }), pc = document.createElement("canvas"); pc.width = Math.ceil(vp.width); pc.height = Math.ceil(vp.height);
+    const px = pc.getContext("2d"); px.fillStyle = "#fff"; px.fillRect(0, 0, pc.width, pc.height);
+    await p.render({ canvasContext: px, viewport: vp }).promise;
+    x.drawImage(pc, Math.round((dots - pc.width) / 2), oy); oy += pc.height + 16;
+  }
+  if (tok !== tokenPersis) return;
+  const d = x.getImageData(0, 0, dots, H).data; let bits = new Uint8Array(dots * H);
+  for (let i = 0; i < bits.length; i++) { const k = i * 4; bits[i] = 0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2] < 165 ? 1 : 0; }
+  let satu = 0, semua = 0;
+  for (let y = 0; y < H; y++) { let n = 0; for (let q = 0; q <= dots; q++) { if (q < dots && bits[y * dots + q]) n++; else if (n) { semua++; if (n === 1) satu++; n = 0; } } }
+  const tebal = S.tebal === "1" || (S.tebal === "auto" && semua > 0 && satu / semua > 0.3);
+  if (tebal) { const b2 = bits.slice(); for (let y = 0; y < H; y++) for (let q = 1; q < dots; q++) if (bits[y * dots + q - 1]) b2[y * dots + q] = 1; bits = b2; }
+  const kosong = y => { for (let q = 0; q < dots; q++) if (bits[y * dots + q]) return false; return true; };
+  let a = 0, z = H - 1; while (a < z && kosong(a)) a++; while (z > a && kosong(z)) z--;
+  a = Math.max(0, a - 4); z = Math.min(H - 1, z + 4);
+  const R = { width: dots, height: z - a + 1, bits: bits.slice(a * dots, (z + 1) * dots), info: {} };
+  HASIL = R; kotakTerpakai = null; gambarAsli(); tampilkan(R);
+  const mm = Math.round(lebarPt * 25.4 / 72), cetakMm = dots === 384 ? 48 : 72;
+  $("infoKertas").textContent = [`Panjang kertas ± ${(R.height / 80).toFixed(1).replace(".", ",")} cm`, `lebar cetak ${cetakMm} mm`,
+    mm === cetakMm ? "persis seperti PDF (1:1)" : `persis seperti PDF (lebar ${mm} mm → ${cetakMm} mm)`, tebal ? "huruf tipis ditebalkan" : ""].filter(Boolean).join(" · ");
+  $("infoGambar").textContent = "Mode persis memakai seluruh halaman PDF (potong manual tidak dipakai).";
   $("btnPng").disabled = false; $("btnLangsung").disabled = !P.jenis || P.sibuk;
 }
 function tampilkan(R) {
