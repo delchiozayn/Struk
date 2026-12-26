@@ -134,9 +134,11 @@
         
         <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
         <div style="flex:2"><label>Huruf saat dicetak</label>
-          <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Seperti pratinjau &amp; PDF</option></select></div>
+          <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Klasik – seperti PDF Klasik</option><option value="rapi">Modern – seperti PDF Rapi</option></select></div>
       </div>
-      <div class="ket" style="margin-top:6px"><b>Huruf bawaan printer</b>: cepat, bentuk huruf mengikuti printer. <b>Seperti pratinjau &amp; PDF</b>: huruf dicetak sama dengan pratinjau dan file PDF (dikirim sebagai gambar, sedikit lebih lama).</div>
+      <div class="ket" style="margin-top:6px"><b>Huruf bawaan printer</b>: paling cepat. <b>Klasik</b> dan <b>Modern</b>: hasil cetak sama dengan PDF pilihan itu (dikirim sebagai gambar, sedikit lebih lama).</div>
+      <div class="row" style="margin-top:8px"><div><label>Tampilan PDF</label><select id="gayaPdf"><option value="rapi">Rapi – huruf modern</option><option value="cetak">Klasik – sama seperti struk cetak</option></select></div></div>
+      <div class="ket" style="margin-top:6px"><b>Rapi</b>: struk digital untuk dikirim ke pelanggan (huruf Inter, total menonjol, logo berwarna). <b>Klasik</b>: persis seperti struk kertas.</div>
       <details style="margin-top:8px">
         <summary class="ket">Pengaturan lain</summary>
         <div class="row">
@@ -159,6 +161,7 @@
 </div>
 </div>
 
+<script src="struk-rapi.js?v=1"></script>
 <script>
 /* QR Code generator — Copyright (c) 2009 Kazuhiko Arase, MIT license (via qrcode-terminal) */
 const QRLIB = (function(){ const defs = {}, cache = {};
@@ -1713,7 +1716,7 @@ function dokumenKePDF(dok, o) {
 
 
 /* ===== DATA ===== */
-const G0 = { ukuran: "58", garis: "-", pFont: "A", pFeed: "3", pChunk: "100", pCut: false, hurufCetak: "printer" };
+const G0 = { ukuran: "58", garis: "-", pFont: "A", pFeed: "3", pChunk: "100", pCut: false, hurufCetak: "printer", gayaPdf: "rapi" };
 let G = { ...G0 }, blocks = [], aktif = null;
 const uid = () => Math.random().toString(36).slice(2, 9);
 const RATA = [["left", "Kiri"], ["center", "Tengah"], ["right", "Kanan"]];
@@ -1880,7 +1883,7 @@ async function blokKeDokumen(b, w, dots, dok) {
       else KK(b.label, [t, j].filter(Boolean).join(" "));
       break;
     }
-    case "gambar": if (b.src) { const s = await siapkanLogo(b.src, +b.ambang || 150, true); dok.push({ raster: await rasterGambar(s, +b.lebarPct || 60, b.rata, 128, dots) }); dok.push({ feed: 6 }); } break;
+    case "gambar": if (b.src) { const s = await siapkanLogo(b.src, +b.ambang || 150, true); dok.push({ raster: await rasterGambar(s, +b.lebarPct || 60, b.rata, 128, dots), asli: b.src }); dok.push({ feed: 6 }); } break;
     case "qr": dok.push({ raster: rasterQR(b.isi, "M", +b.ukuran || 25, b.rata, dots) }); if (b.caption) rataTeks(b.caption, w, b.rata).forEach(T); else dok.push({ feed: 6 }); break;
     case "barcode": try { const r = rasterBarcode(b, dots); dok.push({ raster: r.bm }); if (b.teks) rataTeks(r.teks, w, b.rata).forEach(T); else dok.push({ feed: 6 }); } catch (e) { T("[barcode tidak valid]"); } break;
     case "spasi": for (let i = 0; i < Math.max(1, Math.min(20, +b.tinggi || 1)); i++) T(""); break;
@@ -1924,7 +1927,8 @@ function perbarui() {
   tPerbarui = setTimeout(async () => {
     document.querySelectorAll(".opt[data-uk]").forEach(b => b.classList.toggle("on", b.dataset.uk === G.ukuran));
     const { dok, dots, fontB, w } = await buatDokumen();
-    const c = dokumenKeKanvas(dok.length ? dok : ["", "  (struk kosong)", ""], { dots, fontB }), out = $("pratinjau");
+    const isiDok = dok.length ? dok : ["", "  (struk kosong)", ""];
+    const c = G.hurufCetak === "rapi" ? await StrukRapi.keKanvas(isiDok, { dots, cols: w }) : dokumenKeKanvas(isiDok, { dots, fontB }), out = $("pratinjau");
     out.width = c.width; out.height = c.height; out.getContext("2d").drawImage(c, 0, 0);
     out.style.width = Math.min(innerWidth - 40, dots * (innerWidth < 820 ? 0.85 : 0.75)) + "px";
     $("infoKertas").textContent = `Kertas ${G.ukuran} mm · ${w} karakter per baris`;
@@ -1934,24 +1938,32 @@ function perbarui() {
 function semua() { renderEditor(); perbarui(); }
 function pilihUkuran(u) { G.ukuran = u; perbarui(); }
 $("gGaris").addEventListener("change", () => { G.garis = $("gGaris").value; perbarui(); });
-["pFeed", "pChunk", "hurufCetak"].forEach(id => $(id).addEventListener("change", () => { G[id] = $(id).value; perbarui(); }));
+["pFeed", "pChunk", "hurufCetak", "gayaPdf"].forEach(id => $(id).addEventListener("change", () => { G[id] = $(id).value; perbarui(); }));
 $("pCut").addEventListener("change", () => { G.pCut = $("pCut").checked; perbarui(); });
 setInterval(() => { if (blocks.some(b => b.type === "tanggal" && b.sumber === "auto")) perbarui(); }, 30000);
 
 /* ===== CETAK & FILE ===== */
 function namaFile(ext) { const n = blocks.find(b => b.type === "nomor"); return (n ? nomorStr(n) : "struk").replace(/[^\w-]+/g, "_") + "." + ext; }
-async function kanvasStruk() { const { dok, dots, fontB } = await buatDokumen(); return dokumenKeKanvas(dok, { dots, fontB }); }
+async function kanvasStruk() { const { dok, dots, fontB, w } = await buatDokumen(); return G.hurufCetak === "rapi" ? StrukRapi.keKanvas(dok, { dots, cols: w }) : dokumenKeKanvas(dok, { dots, fontB }); }
 async function simpanGambar() { simpanPNG(await kanvasStruk(), namaFile("png")); }
-async function simpanPdf() { const { dok, dots, fontB } = await buatDokumen(); unduh(new Blob([dokumenKePDF(dok, { dots, fontB })], { type: "application/pdf" }), namaFile("pdf")); }
+async function simpanPdf() {
+  const { dok, dots, fontB, w } = await buatDokumen();
+  try {
+    const data = G.gayaPdf === "cetak" ? dokumenKePDF(dok, { dots, fontB }) : await StrukRapi.kePDF(dok, { dots, cols: w, judul: "Struk " + namaFile("pdf").replace(/\.pdf$/, "") });
+    unduh(new Blob([data], { type: "application/pdf" }), namaFile("pdf"));
+  } catch (e) { info("PDF gagal dibuat: " + esc(e.message)); }
+}
 async function cetak() {
   if (!P.jenis || P.sibuk) return;
   info(""); P.sibuk = true;
   const bar = $("pBar"), isi = bar.firstElementChild; bar.style.display = "block"; isi.style.width = "0";
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
-    const { dok, fontB, dots } = await buatDokumen();
+    const { dok, fontB, dots, w } = await buatDokumen();
     const o = { fontB, salinan: +$("salinan").value, feedBaris: +G.pFeed, potong: G.pCut };
-    await kirim(G.hurufCetak === "gambar" ? kanvasKeEscPos(dokumenKeKanvas(dok, { dots, fontB, tebalCetak: true }), o) : dokumenKeEscPos(dok, o), f => isi.style.width = Math.round(f * 100) + "%");
+    const data = G.hurufCetak === "rapi" ? kanvasKeEscPos(await StrukRapi.keKanvas(dok, { dots, cols: w }), o)
+      : G.hurufCetak === "gambar" ? kanvasKeEscPos(dokumenKeKanvas(dok, { dots, fontB, tebalCetak: true }), o) : dokumenKeEscPos(dok, o);
+    await kirim(data, f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
     let naik = false; blocks.forEach(b => { if (b.type === "nomor" && b.otomatis) { b.angka = Math.floor(b.angka) + 1; naik = true; } });
     if (naik) semua();
@@ -2078,7 +2090,7 @@ function pasang(d) {
     if (n.type === "gambar" && n.lebarPct && ![35, 50, 60, 90].includes(+n.lebarPct)) n.lebarPct = 60;
     return n;
   });
-  $("gGaris").value = G.garis; $("pFeed").value = G.pFeed; $("pChunk").value = G.pChunk; $("pCut").checked = !!G.pCut; $("hurufCetak").value = G.hurufCetak || "printer";
+  $("gGaris").value = G.garis; $("pFeed").value = G.pFeed; $("pChunk").value = G.pChunk; $("pCut").checked = !!G.pCut; $("hurufCetak").value = G.hurufCetak || "printer"; $("gayaPdf").value = G.gayaPdf || "rapi";
 }
 function eksporDesain() { unduh(new Blob([JSON.stringify({ app: "struk-manual", v: 2, G, blocks })], { type: "application/json" }), "desain-struk.json"); }
 $("fileDesain").addEventListener("change", e => {

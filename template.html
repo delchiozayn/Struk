@@ -197,9 +197,11 @@ Telp. 0812-3456-7890</textarea>
       
       <div><label>Jumlah cetak</label><select id="salinan"><option>1</option><option>2</option><option>3</option></select></div>
       <div style="flex:2" id="wadahHuruf"><label>Huruf saat dicetak</label>
-        <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Seperti pratinjau &amp; PDF</option></select></div>
+        <select id="hurufCetak"><option value="printer">Huruf bawaan printer (cepat)</option><option value="gambar">Klasik – seperti PDF Klasik</option><option value="rapi">Modern – seperti PDF Rapi</option></select></div>
     </div>
-    <div class="ket" style="margin-top:6px" id="ketHuruf"><b>Huruf bawaan printer</b>: cepat, bentuk huruf mengikuti printer. <b>Seperti pratinjau &amp; PDF</b>: huruf dicetak sama dengan pratinjau dan file PDF (dikirim sebagai gambar, sedikit lebih lama).</div>
+    <div class="ket" style="margin-top:6px" id="ketHuruf"><b>Huruf bawaan printer</b>: paling cepat. <b>Klasik</b> dan <b>Modern</b>: hasil cetak sama dengan PDF pilihan itu (dikirim sebagai gambar, sedikit lebih lama).</div>
+    <div class="row" style="margin-top:8px"><div><label>Tampilan PDF</label><select id="gayaPdf"><option value="rapi">Rapi – huruf modern</option><option value="cetak">Klasik – sama seperti struk cetak</option></select></div></div>
+    <div class="ket" style="margin-top:6px"><b>Rapi</b>: struk digital untuk dikirim ke pelanggan (huruf Inter, total menonjol, logo berwarna). <b>Klasik</b>: persis seperti struk kertas.</div>
     <details style="margin-top:8px">
       <summary class="ket">Pengaturan lain</summary>
       <div class="row">
@@ -222,6 +224,7 @@ Telp. 0812-3456-7890</textarea>
 </div>
 </div>
 
+<script src="struk-rapi.js?v=1"></script>
 <script>
 /* ==========================================================================
    INTI STRUK v2 — satu jalur untuk semua: baris teks printer
@@ -777,9 +780,9 @@ function barisStruk(w) {
 async function buatDokumen() {
   const dots = DOTS[$("ukuran").value] || 384, fontB = false, w = kolomPrinter(dots, fontB);
   const dok = [];
-  if (logoSiap) { dok.push({ raster: await rasterGambar(logoSiap, +$("logoLebar").value, $("alignHeader").value, 128, dots) }); dok.push({ feed: 8 }); }
+  if (logoSiap) { dok.push({ raster: await rasterGambar(logoSiap, +$("logoLebar").value, $("alignHeader").value, 128, dots), asli: logoAsli }); dok.push({ feed: 8 }); }
   barisStruk(w).forEach(l => {
-    if (l && l.judul !== undefined) { const bm = judulBesar(l.judul, dots, $("alignHeader").value); if (bm) { dok.push({ raster: bm }); dok.push({ feed: 6 }); } }
+    if (l && l.judul !== undefined) { const bm = judulBesar(l.judul, dots, $("alignHeader").value); if (bm) { dok.push({ raster: bm, judul: l.judul, rata: $("alignHeader").value }); dok.push({ feed: 6 }); } }
     else dok.push(l);
   });
   return { dok, dots, fontB, w };
@@ -806,7 +809,7 @@ function perbarui() {
 
     document.querySelectorAll(".opt[data-uk]").forEach(b => b.classList.toggle("on", b.dataset.uk === $("ukuran").value));
     const { dok, dots, fontB, w } = await buatDokumen();
-    const c = dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }), out = $("pratinjau");
+    const c = $("hurufCetak").value === "rapi" ? await StrukRapi.keKanvas(dok, { dots, cols: w }) : dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }), out = $("pratinjau");
     out.width = c.width; out.height = c.height; out.getContext("2d").drawImage(c, 0, 0);
     out.style.width = Math.min(innerWidth - 40, dots * (innerWidth < 820 ? 0.85 : 0.75)) + "px";
     $("infoKertas").textContent = `Kertas ${$("ukuran").value} mm · ${w} karakter per baris`;
@@ -819,7 +822,7 @@ $("gayaSel").addEventListener("change", () => gantiDesain($("gayaSel").value));
 /* Tiap desain punya isian sendiri: berpindah desain tidak mengubah isian desain lain.
    Desain yang baru pertama dibuka mulai dari isian awal + identitas toko (nama, alamat, logo, kasir). */
 const KUNCI_DESAIN = "templateStruk.perDesain.v1";
-const IKUT_SEMUA = ["ukuran", "gayaSel", "pFeed", "pChunk", "salinan", "pCut", "hurufCetak"];          // pengaturan printer & kertas: berlaku untuk semua desain
+const IKUT_SEMUA = ["ukuran", "gayaSel", "pFeed", "pChunk", "salinan", "pCut", "hurufCetak", "gayaPdf"];          // pengaturan printer & kertas: berlaku untuk semua desain
 const IDENTITAS = ["namaToko", "alamat", "alignHeader", "logoLebar", "logoAmbang", "kasir", "noStruk"]; // dibawa ke desain yang baru pertama dibuka
 let ISIAN_AWAL = null;
 function bacaDesain() { try { return JSON.parse(localStorage.getItem(KUNCI_DESAIN)) || {}; } catch (e) { return {}; } }
@@ -861,18 +864,29 @@ setInterval(() => { if ($("tglMode").value === "auto") perbarui(); }, 30000);
 
 /* ===== CETAK & SIMPAN FILE ===== */
 const namaFile = ext => (($("noStruk").value || "struk").replace(/[^\w-]+/g, "_")) + "." + ext;
-async function kanvasStruk() { const { dok, dots, fontB } = await buatDokumen(); return dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" }); }
+async function kanvasStruk() {
+  const { dok, dots, fontB, w } = await buatDokumen();
+  return $("hurufCetak").value === "rapi" ? StrukRapi.keKanvas(dok, { dots, cols: w }) : dokumenKeKanvas(dok, { dots, fontB, hurufStruk: gaya === "kafe" });
+}
 async function simpanGambar() { simpanPNG(await kanvasStruk(), namaFile("png")); }
-async function simpanPdf() { const { dok, dots, fontB } = await buatDokumen(); unduh(new Blob([dokumenKePDF(dok, { dots, fontB, hurufStruk: gaya === "kafe" })], { type: "application/pdf" }), namaFile("pdf")); }
+async function simpanPdf() {
+  const { dok, dots, fontB, w } = await buatDokumen();
+  try {
+    const judul = [$("namaToko").value.trim(), $("noStruk").value.trim()].filter(Boolean).join(" - ") || "Struk";
+    const data = $("gayaPdf").value === "cetak" ? dokumenKePDF(dok, { dots, fontB, hurufStruk: gaya === "kafe" }) : await StrukRapi.kePDF(dok, { dots, cols: w, judul });
+    unduh(new Blob([data], { type: "application/pdf" }), namaFile("pdf"));
+  } catch (e) { pesan("⚠️ PDF gagal dibuat: " + e.message); }
+}
 async function cetak() {
   if (!P.jenis || P.sibuk) return;
   info(""); P.sibuk = true;
   const bar = $("pBar"), isi = bar.firstElementChild; bar.style.display = "block"; isi.style.width = "0";
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
-    const { dok, fontB, dots } = await buatDokumen();
-    const o = { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked };
-    const data = $("hurufCetak").value !== "gambar" ? dokumenKeEscPos(dok, o)
+    const { dok, fontB, dots, w } = await buatDokumen();
+    const o = { fontB, salinan: +$("salinan").value, feedBaris: +$("pFeed").value, potong: $("pCut").checked }, hc = $("hurufCetak").value;
+    const data = hc === "rapi" ? kanvasKeEscPos(await StrukRapi.keKanvas(dok, { dots, cols: w }), o)
+      : hc !== "gambar" ? dokumenKeEscPos(dok, o)
       : kanvasKeEscPos(gaya === "kafe" ? dokumenKeKanvasStruk(dok, { dots, fontB }) : dokumenKeKanvasCourier(dok, { dots, fontB, tebalCetak: true }), o);
     await kirim(data, f => isi.style.width = Math.round(f * 100) + "%");
     isi.style.width = "100%"; P.sibuk = false; statusPrinter(`Terhubung: ${P.nama} – selesai mencetak`, "on");
