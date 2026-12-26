@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cetak dari Gambar</title>
+<title>Cetak dari Gambar & PDF</title>
+<link rel="icon" href="data:,">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #eef0f3; color: #222; }
@@ -26,6 +27,9 @@
   .pilih .opt { flex: 1; padding: 9px 4px; border: 2px solid #ccc; background: #fff; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; color: #333; }
   .pilih .opt small { display: block; font-weight: 400; font-size: 11px; color: #777; }
   .pilih .opt.on { border-color: #1a73e8; background: #e8f0fe; color: #1a56c4; }
+  .halaman { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .halaman .opt { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; border: 2px solid #ccc; background: #fff; border-radius: 8px; cursor: pointer; }
+  .halaman .opt.on { border-color: #1a73e8; background: #e8f0fe; color: #1a56c4; font-weight: 700; }
   .ket { font-size: 12px; color: #777; line-height: 1.5; }
   .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 10px 0 2px; color: #333; }
   .stat { display: flex; align-items: center; gap: 6px; font-weight: 600; margin: 6px 0; font-size: 13px; }
@@ -59,16 +63,20 @@
 <div class="wrap">
 <div class="panel">
   <a class="kembali" href="./">← Halaman depan</a>
-  <h2>🖼️ Cetak dari Gambar</h2>
-  <div class="ket" style="margin-bottom:10px">Isi gambar <b>disusun ulang selebar kertas</b>, bukan sekadar diperkecil, jadi huruf tetap besar dan tajam.
-    Tulisan tidak dibaca ulang (tanpa OCR), jadi angka tidak mungkin berubah. Logo, garis, dan QR ikut tercetak.</div>
+  <h2>🖼️ Cetak dari Gambar &amp; PDF</h2>
+  <div class="ket" style="margin-bottom:10px">Isi PDF atau gambar <b>disusun ulang selebar kertas</b>, bukan sekadar diperkecil, jadi huruf tetap besar dan tajam.
+    Tulisan tidak dibaca ulang dengan OCR: teks PDF diambil langsung, dan gambar hanya dipindah, jadi angka tidak mungkin berubah. Logo, garis, dan QR ikut tercetak.</div>
 
   <div class="blok">
-    <div class="judul">1. Gambar struk</div>
+    <div class="judul">1. File struk</div>
     <div class="tarik" id="tarik">
-      <button type="button" class="btn biru besar" onclick="$('fileGambar').click()">📷 Pilih gambar / screenshot</button>
-      <input type="file" id="fileGambar" accept="image/*" style="display:none">
-      <div class="ket" style="margin-top:6px">Paling bagus: <b>screenshot</b> struk dari aplikasi, atau gambar dari PDF. Di laptop bisa juga tarik file ke sini atau tempel (Ctrl+V).</div>
+      <button type="button" class="btn biru besar" onclick="$('fileGambar').click()">📄 Pilih PDF / gambar / screenshot</button>
+      <input type="file" id="fileGambar" accept="image/*,application/pdf,.pdf" style="display:none">
+      <div class="ket" style="margin-top:6px">Bisa <b>PDF</b> (struk/nota digital, invoice, hasil scan), screenshot, atau foto. Di laptop bisa juga tarik file ke sini atau tempel (Ctrl+V).</div>
+    </div>
+    <div id="blokPdf" style="display:none;margin-top:8px">
+      <div class="ket" id="infoPdf"></div>
+      <div class="halaman" id="daftarHal"></div>
     </div>
     <div id="asliBox">
       <canvas id="asli"></canvas>
@@ -92,16 +100,17 @@
       <div><label>Ketebalan huruf</label>
         <select id="tebal"><option value="auto">Otomatis</option><option value="0">Normal</option><option value="1">Tebal</option></select></div>
       <div><label>Cara cetak</label>
-        <select id="mode"><option value="susun">Susun ulang</option><option value="persis">Persis (diperkecil)</option></select></div>
+        <select id="mode"><option value="teks">Teks PDF</option><option value="susun">Susun ulang</option><option value="persis">Persis (diperkecil)</option></select></div>
     </div>
+    <div class="ket" id="ketMode" style="margin-top:6px"></div>
     <label class="chk"><input type="checkbox" id="autoCrop" checked> Ambil bagian struk saja (buang status bar &amp; tombol aplikasi)</label>
     <details style="margin-top:8px">
       <summary class="ket">✂️ Potong manual</summary>
       <div class="potong">
-        <span>Atas</span><input type="range" id="cA" min="0" max="45" value="0"><span id="vA">0%</span>
-        <span>Bawah</span><input type="range" id="cB" min="0" max="45" value="0"><span id="vB">0%</span>
-        <span>Kiri</span><input type="range" id="cK" min="0" max="45" value="0"><span id="vK">0%</span>
-        <span>Kanan</span><input type="range" id="cN" min="0" max="45" value="0"><span id="vN">0%</span>
+        <span>Atas</span><input type="range" id="cA" min="0" max="90" value="0"><span id="vA">0%</span>
+        <span>Bawah</span><input type="range" id="cB" min="0" max="90" value="0"><span id="vB">0%</span>
+        <span>Kiri</span><input type="range" id="cK" min="0" max="90" value="0"><span id="vK">0%</span>
+        <span>Kanan</span><input type="range" id="cN" min="0" max="90" value="0"><span id="vN">0%</span>
       </div>
       <div class="fbar"><button type="button" class="btn" onclick="resetPotong()">Reset potongan</button></div>
       <div class="ket">Garis biru di gambar asli menunjukkan bagian yang dipakai.</div>
@@ -224,6 +233,40 @@
     for (let i = 0; i < g.S.length; i++) g.S[i] = 0;
   }
 
+  // Scan/foto yang miring: perkirakan sudut dari kerapatan baris tulisan (−5°..5°), lalu putar supaya lurus.
+  function luruskan(g) {
+    const { W, H, L } = g, f = Math.max(1, Math.round(W / 700)), w = Math.floor(W / f), h = Math.floor(H / f), pts = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (L[(y * f) * W + x * f] < 140) pts.push(x, y);
+    if (pts.length < 400) return 0;
+    const bins = new Float64Array(h + 2 * w + 4);
+    const skor = a => {
+      const t = Math.tan(a * Math.PI / 180); bins.fill(0);
+      for (let i = 0; i < pts.length; i += 2) bins[Math.round(pts[i + 1] + pts[i] * t) + w + 1]++;
+      let v = 0; for (let i = 0; i < bins.length; i++) v += bins[i] * bins[i]; return v;
+    };
+    let best = 0, bs = skor(0);
+    for (let a = -5; a <= 5.001; a += 0.25) { const v = skor(a); if (v > bs * 1.0001) { bs = v; best = a; } }
+    for (let a = best - 0.25; a <= best + 0.25001; a += 0.05) { const v = skor(a); if (v > bs * 1.0001) { bs = v; best = a; } }
+    if (Math.abs(best) < 0.3) return 0;
+    const th = -best * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th), cx = W / 2, cy = H / 2;
+    const L2 = new Uint8Array(W * H), S2 = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dx = x - cx, dy = y - cy, sx = cx + dx * c - dy * sn, sy = cy + dx * sn + dy * c, x0 = Math.floor(sx), y0 = Math.floor(sy), i = y * W + x;
+      if (x0 < 0 || y0 < 0 || x0 >= W - 1 || y0 >= H - 1) { L2[i] = 255; continue; }
+      const ax = sx - x0, ay = sy - y0, k = y0 * W + x0;
+      L2[i] = Math.round((L[k] * (1 - ax) + L[k + 1] * ax) * (1 - ay) + (L[k + W] * (1 - ax) + L[k + W + 1] * ax) * ay);
+      S2[i] = g.S[k];
+    }
+    g.L = L2; g.S = S2;
+    return best;
+  }
+  // Tingkat "kertas" dari puncak histogram bagian terang (kertas scan biasanya ±240–250, bukan 255)
+  function tingkatKertas(g, def) {
+    const h = new Uint32Array(256); for (let i = 0; i < g.L.length; i += 3) h[g.L[i]]++;
+    let pk = 200; for (let v = 200; v < 256; v++) if (h[v] > h[pk]) pk = v;
+    return Math.max(215, Math.min(def, pk - 10));
+  }
+
   // ------------------------------------------- 1. cari "kertas" struk
   // Komponen terhubung terbesar dari piksel putih = kartu/kertas struk.
   // Status bar, tombol aplikasi, latar abu-abu otomatis terbuang.
@@ -275,7 +318,8 @@
     const bx0 = box.x0, bx1 = box.x1, by0 = box.y0, by1 = box.y1, bw = bx1 - bx0 + 1;
     const rowP = new Int32Array(by1 - by0 + 1);
     for (let y = by0; y <= by1; y++) { let c = 0; const off = y * W; for (let x = bx0; x <= bx1; x++) if (L[off + x] < T) c++; rowP[y - by0] = c; }
-    let bands = runsOf(rowP, 0).map(([a, b]) => ({ top: by0 + a, bot: by0 + b }));
+    const bintik = Math.max(1, Math.round(bw * 0.002));
+    let bands = runsOf(rowP.map(v => v >= bintik ? v : 0), 0).map(([a, b]) => ({ top: by0 + a, bot: by0 + b }));
 
     const colProfile = (b) => {
       const p = new Int32Array(bw); let ink = 0;
@@ -333,6 +377,26 @@
     }
     bands.sort((u, v) => u.top - v.top);
 
+    // Cadangan untuk pita tinggi yang bukan gambar dan bukan blok kolom: beberapa baris tulisan yang menempel
+    // (scan rapat/berbintik) dipotong di "lembah" baris. Hasil: daftar pita baru, atau null.
+    function potongLembah(b) {
+      const rp = Array.from(rowP.subarray(b.top - by0, b.bot - by0 + 1)), mx = Math.max(...rp), lim = 0.12 * mx, jarak = Math.round(0.6 * Hm), cuts = [];
+      let lalu = 0;
+      for (let i = jarak; i < rp.length - jarak; i++) {
+        if (rp[i] > lim || rp[i] > rp[i - 1] || rp[i] > rp[i + 1] || i - lalu < jarak) continue;
+        let j = i; while (j + 1 < rp.length && rp[j + 1] === rp[i]) j++;
+        const c = (i + j) >> 1; cuts.push(c); lalu = c; i = j;
+      }
+      if (!cuts.length) return null;
+      const out = []; let s0 = 0;
+      for (const c of [...cuts, rp.length]) {
+        let a = s0, z = Math.min(rp.length - 1, c - 1); while (a < z && !rp[a]) a++; while (z > a && !rp[z]) z--;
+        if (z - a + 1 >= 3) { const nb = { top: b.top + a, bot: b.top + z }; fill(nb); if (nb.ink >= 4) out.push(nb); }
+        s0 = c + 1;
+      }
+      return out.length >= 2 && out.every(q => q.h <= 2.4 * Hm) ? out : null;
+    }
+
     // Pita tinggi yang sebenarnya teks: tiap kolom dipecah jadi baris-baris. Gagal → tetap gambar.
     function cobaBlok(b) {
       const cols = runsOf(b.prof, Math.round(0.9 * Hm)).map(([a, c]) => [a + bx0, c + bx0]);
@@ -355,7 +419,8 @@
       return out.length && (out.length >= 2 || out[0].lines.length >= 2) ? out : null;
     }
 
-    for (const b of bands) {
+    for (let bi = 0; bi < bands.length; bi++) {
+      const b = bands[bi];
       if (b.faint) continue;
       if (isRule(b)) { b.kind = 'rule'; b.dashed = b.runs.length >= 6; continue; }
       const segs = runsOf(b.prof, Math.round(0.9 * Hm)).map(([a, c]) => [a + bx0, c + bx0]);
@@ -363,7 +428,10 @@
       const dens = b.ink / (w * b.h);
       if (b.h > 2.4 * Hm || (dens > 0.55 && w > 2 * b.h && b.h > 1.5 * Hm)) {   // tinggi, atau blok penuh (tombol/QR), bukan teks tebal
         const bk = dens <= 0.5 ? cobaBlok(b) : null;
-        if (bk) { b.kind = 'blok'; b.segs = bk; } else b.kind = 'pic';
+        if (bk) { b.kind = 'blok'; b.segs = bk; continue; }
+        const pt = dens <= 0.5 ? potongLembah(b) : null;
+        if (pt) { bands.splice(bi, 1, ...pt); bi--; continue; }   // diproses ulang sebagai baris-baris terpisah
+        b.kind = 'pic';
         continue;
       }
       b.kind = 'text';
@@ -675,16 +743,58 @@
   }
 
   // ------------------------------------------- API
-  function susunUlang(img, opt) {
-    const o = Object.assign({}, DEF, opt || {});
+  // persiapan bersama: luma, mode gelap, kotak kertas, perataan cahaya foto
+  function siapkan(img, o) {
     const g = luma(img);
     const gelap = balikJikaGelap(g);
+    const miring = o.luruskan === false ? 0 : luruskan(g);
+    o.paperLum = tingkatKertas(g, o.paperLum);
     let box = o.crop ? o.crop : (o.autoCrop ? findPaper(g, o) : { x0: 0, y0: 0, x1: g.W - 1, y1: g.H - 1 });
     let rata = false;
     if (!box.auto) { // tidak ada kertas putih bersih: mungkin foto → ratakan cahaya bila latar tidak putih
       let ink = 0, n = 0; for (let i = 0; i < g.L.length; i += 5) { n++; if (g.L[i] < o.inkLum) ink++; }
       if (ink / n > 0.3) { ratakanCahaya(g); rata = true; if (o.autoCrop && !o.crop) box = findPaper(g, o); }
     }
+    return { g, box, gelap, rata, miring };
+  }
+
+  // Hanya analisis tata letak (dipakai mode "teks asli PDF"): pita teks/garis/gambar + jangkar.
+  function analisa(img, opt) {
+    const o = Object.assign({}, DEF, opt || {});
+    const { g, box, gelap, rata, miring } = siapkan(img, o);
+    const A = analyze(g, box, o); anchors(A);
+    return { g, A, o, box, gelap, rata, miring, s: o.target / A.Hm };
+  }
+  // Gambar satu pita (logo/QR/teks tanpa data teks) dengan skala susun ulang, lebar penuh kertas.
+  function gambarPita(an, b) {
+    const { g, A, o } = an, s = o.target / A.Hm, Wd = o.dots, w = b.x1 - b.x0 + 1;
+    const sc = Math.min(s, Wd / w), dw = Math.round(w * sc), mid = (A.CL + A.CR) / 2, tol = 0.35 * A.Hm, c = (b.x0 + b.x1) / 2;
+    const x = Math.abs(c - mid) <= tol ? Math.round((Wd - dw) / 2)
+      : Math.abs(b.x0 - A.CL) <= tol ? 0
+      : Math.round(Math.min(Wd - dw, Math.max(0, (c - A.CL) / Math.max(1, A.CR - A.CL) * Wd - dw / 2)));
+    const it = { t: b.kind === 'pic' ? 'pic' : 'txt', band: b, sx0: b.x0, sx1: b.x1, sy0: b.top, sy1: b.bot, sc, x, y: 0 };
+    let h = Math.round((b.bot - b.top + 1) * sc);
+    if (it.t === 'pic') { const q = tryQR(g, it); if (q) { const k = Math.max(3, Math.min(Math.floor(Wd / (q.n + 2)), Math.round(w * sc / q.n))); h = q.n * k; } }
+    const R = render(g, { items: [it], height: h + 1 }, o);
+    return { width: Wd, height: h + 1, bits: R.bits };
+  }
+
+  // Susun ulang satu pita saja (dipakai mode teks PDF untuk baris yang tulisannya tidak bisa dibaca sebagai teks)
+  function susunPita(an, b) {
+    const { g, A, o } = an, Lay = layout({ bands: [b], Hm: A.Hm, box: A.box, CL: A.CL, CR: A.CR }, o);
+    let shift = 0;
+    for (const it of Lay.items) {
+      it.y += shift;
+      if (it.t === 'pic') { const q = tryQR(g, it); if (q) { const k = Math.max(3, Math.min(Math.floor(o.dots / (q.n + 2)), Math.round((it.sx1 - it.sx0 + 1) * it.sc / q.n))); shift += q.n * k - it.h; it.h = q.n * k; } }
+    }
+    Lay.height += shift;
+    const R = render(g, Lay, o);
+    return { width: o.dots, height: Lay.height, bits: R.bits };
+  }
+
+  function susunUlang(img, opt) {
+    const o = Object.assign({}, DEF, opt || {});
+    const { g, box, gelap, rata, miring } = siapkan(img, o);
     const A = analyze(g, box, o);
     anchors(A);
     // QR: siapkan tinggi sebenarnya sebelum render (agar tidak tumpang tindih)
@@ -706,7 +816,7 @@
     return {
       width: o.dots, height: Lay.height, bits: R.bits,
       info: {
-        crop: box, gelap, rata, Hm: A.Hm, scale: Lay.s, bands: A.bands.length, textLines: tb.length,
+        crop: box, gelap, rata, miring, Hm: A.Hm, scale: Lay.s, bands: A.bands.length, textLines: tb.length,
         lines: Lay.items.filter(i => i.t === 'txt').length, stats: R.stats,
         rules: Lay.items.filter(i => i.t === 'rule').map(i => i.y),
         capMM: +(o.target * 0.72 / 8).toFixed(2),
@@ -747,7 +857,7 @@
     return new Uint8Array(out);
   }
 
-  const api = { susunUlang, caraLama, escpos, DEF };
+  const api = { susunUlang, caraLama, analisa, gambarPita, susunPita, escpos, DEF };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SusunUlang = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -758,35 +868,52 @@ const DOTS = { "58": 384, "80": 576 };
 
 /* ===== pengaturan (tersimpan di browser) ===== */
 const KUNCI = "cetakGambar.v1";
-const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", autoCrop: true, pFeed: "160", pChunk: "100", pCut: false };
+const S0 = { ukuran: "58", huruf: "22", tebal: "auto", mode: "susun", modePdf: "teks", autoCrop: true, pFeed: "160", pChunk: "100", pCut: false };
 let S = { ...S0 };
 try { S = { ...S0, ...JSON.parse(localStorage.getItem(KUNCI) || "{}") }; } catch (e) {}
 if (!["80", "120", "160", "200"].includes(S.pFeed)) S.pFeed = S0.pFeed;   // dulu dalam "baris"
 const simpanS = () => { try { localStorage.setItem(KUNCI, JSON.stringify(S)); } catch (e) {} };
 
+/* mode aktif: PDF yang berisi teks punya pilihan sendiri (bawaan: teks PDF + huruf printer) */
+const modeAktif = () => PDF_TEKS ? S.modePdf : (S.mode === "teks" ? "susun" : S.mode);
+const KET_MODE = {
+  teks: "Teks diambil <b>langsung dari PDF</b> (tanpa OCR, angka pasti sama), lalu dicetak dengan <b>huruf printer</b>: paling tajam dan paling cepat. Logo, QR, dan garis tetap ikut sebagai gambar.",
+  susun: "Tampilan asli (jenis huruf, tebal, logo) <b>disusun ulang</b> selebar kertas supaya huruf tetap besar.",
+  persis: "Seluruh halaman <b>diperkecil</b> selebar kertas apa adanya. Huruf bisa sangat kecil."
+};
 function tandaiPilihan() {
   document.querySelectorAll("#pilUkuran .opt").forEach(b => b.classList.toggle("on", b.dataset.v === S.ukuran));
   document.querySelectorAll("#pilHuruf .opt").forEach(b => b.classList.toggle("on", b.dataset.v === S.huruf));
-  $("pilHuruf").style.opacity = S.mode === "susun" ? 1 : .45;
+  const m = modeAktif();
+  $("pilHuruf").style.opacity = m === "susun" ? 1 : .45;
+  $("tebal").disabled = m !== "susun";
+  $("mode").querySelector('option[value="teks"]').disabled = !PDF_TEKS;
+  $("mode").value = m;
+  $("ketMode").innerHTML = KET_MODE[m] + (SUMBER_PDF && !PDF_TEKS ? " PDF ini hasil scan (gambar), jadi pilihan teks PDF tidak tersedia." : "");
 }
 document.querySelectorAll("#pilUkuran .opt").forEach(b => b.onclick = () => { S.ukuran = b.dataset.v; ubah(); });
 document.querySelectorAll("#pilHuruf .opt").forEach(b => b.onclick = () => { S.huruf = b.dataset.v; ubah(); });
-["tebal", "mode", "pFeed", "pChunk"].forEach(id => { $(id).value = S[id]; $(id).onchange = () => { S[id] = $(id).value; ubah(); }; });
+["tebal", "pFeed", "pChunk"].forEach(id => { $(id).value = S[id]; $(id).onchange = () => { S[id] = $(id).value; ubah(); }; });
+$("mode").onchange = () => { if (PDF_TEKS) S.modePdf = $("mode").value; else S.mode = $("mode").value; ubah(); };
 $("autoCrop").checked = !!S.autoCrop; $("autoCrop").onchange = () => { S.autoCrop = $("autoCrop").checked; ubah(); };
 $("pCut").checked = !!S.pCut; $("pCut").onchange = () => { S.pCut = $("pCut").checked; simpanS(); };
 function ubah() { simpanS(); tandaiPilihan(); jadwalkan(); }
 
-/* ===== gambar masuk ===== */
-let SUMBER = null;   // kanvas gambar asli (lebar maks 1600 px)
-let HASIL = null;    // {width, height, bits}
+/* ===== gambar / PDF masuk ===== */
+let SUMBER = null;   // kanvas sumber (gambar maks 1600 px; PDF dirender sesuai ukuran hurufnya)
+let HASIL = null;    // {width, height, bits[, dok]}
+let PDF = null, PDF_TEKS = null, SUMBER_PDF = false, HAL_PILIH = [];
 $("fileGambar").addEventListener("change", e => { const f = e.target.files[0]; if (f) bukaFile(f); e.target.value = ""; });
 window.addEventListener("paste", e => { for (const it of e.clipboardData?.items || []) if (it.type.startsWith("image/")) { bukaFile(it.getAsFile()); e.preventDefault(); break; } });
 const tarik = $("tarik");
 ["dragenter", "dragover"].forEach(t => tarik.addEventListener(t, e => { e.preventDefault(); tarik.classList.add("aktif"); }));
 ["dragleave", "drop"].forEach(t => tarik.addEventListener(t, e => { e.preventDefault(); tarik.classList.remove("aktif"); }));
-tarik.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f && f.type.startsWith("image/")) bukaFile(f); });
+tarik.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith("image/") || adalahPdf(f))) bukaFile(f); });
+const adalahPdf = f => f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
 
 function bukaFile(f) {
+  if (adalahPdf(f)) { bukaPdf(f); return; }
+  PDF = null; PDF_TEKS = null; SUMBER_PDF = false; $("blokPdf").style.display = "none"; tandaiPilihan();
   const url = URL.createObjectURL(f), img = new Image();
   img.onload = () => {
     const s = Math.min(1, 1600 / img.width), W = Math.round(img.width * s), H = Math.round(img.height * s);
@@ -796,6 +923,81 @@ function bukaFile(f) {
   };
   img.onerror = () => { URL.revokeObjectURL(url); alert("Gambar tidak bisa dibuka. Gunakan file PNG atau JPG."); };
   img.src = url;
+}
+
+/* ===== PDF (pdf.js, disimpan di website sendiri) =====
+   PDF digital: teks berupa vektor, jadi dirender pada resolusi yang pas dengan ukuran hurufnya (tajam),
+   dan teks aslinya bisa dibaca langsung tanpa OCR. PDF hasil scan: dirender sebagai gambar. */
+let PDFJS = null;
+async function muatPdfjs() {
+  if (!PDFJS) {
+    PDFJS = await import(new URL("./pdfjs/pdf.min.js", location.href).href);
+    PDFJS.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.js", location.href).href;
+  }
+  return PDFJS;
+}
+function infoPdf(t) { $("infoPdf").innerHTML = t; $("blokPdf").style.display = "block"; }
+async function bukaPdf(f) {
+  infoPdf("⏳ Membuka PDF…");
+  try {
+    const lib = await muatPdfjs(), data = new Uint8Array(await f.arrayBuffer());
+    PDF = await lib.getDocument({ data, standardFontDataUrl: new URL("./pdfjs/standard_fonts/", location.href).href, isEvalSupported: false }).promise;
+    HAL_PILIH = Array.from({ length: Math.min(PDF.numPages, 10) }, (_, i) => i + 1);
+    await renderPdf(true);
+  } catch (e) {
+    PDF = null; infoPdf("⚠️ PDF tidak bisa dibuka: " + esc(e.message || e) + (/password/i.test(e.name || e.message) ? " (PDF berpassword belum didukung)" : ""));
+  }
+}
+function tampilHalaman() {
+  const n = PDF.numPages, el = $("daftarHal");
+  el.innerHTML = n > 1 ? Array.from({ length: Math.min(n, 30) }, (_, i) => `<button type="button" class="opt${HAL_PILIH.includes(i + 1) ? " on" : ""}" data-h="${i + 1}">Hal ${i + 1}</button>`).join("") : "";
+  el.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    const h = +b.dataset.h;
+    if (HAL_PILIH.includes(h)) { if (HAL_PILIH.length > 1) HAL_PILIH = HAL_PILIH.filter(x => x !== h); }
+    else HAL_PILIH = [...HAL_PILIH, h].sort((a, b) => a - b);
+    renderPdf(false);
+  });
+}
+async function renderPdf(baru) {
+  const lib = PDFJS, hal = [];
+  infoPdf(`⏳ Membaca ${HAL_PILIH.length} halaman…`);
+  for (const n of HAL_PILIH) { const p = await PDF.getPage(n); hal.push({ p, tc: await p.getTextContent() }); }
+  // ukuran huruf di PDF (pt) → skala render: tinggi baris teks ±66 px (3× ukuran cetak), dibatasi memori HP
+  const fs = [];
+  hal.forEach(({ tc }) => tc.items.forEach(it => { if (it.str && it.str.trim()) fs.push(Math.hypot(it.transform[2], it.transform[3])); }));
+  fs.sort((a, b) => a - b);
+  const adaTeks = fs.length >= 3, vp1 = hal.map(({ p }) => p.getViewport({ scale: 1 }));
+  const lebarPt = Math.max(...vp1.map(v => v.width)), tinggiPt = vp1.reduce((t, v) => t + v.height, 0);
+  let sc = adaTeks ? 66 / (1.2 * fs[fs.length >> 1]) : 300 / 72;   // scan: ±300 dpi supaya tidak ada detail scan yang hilang
+  sc = Math.max(1, Math.min(sc, 4000 / lebarPt, Math.sqrt(9e6 / (lebarPt * tinggiPt))));
+  const jarak = Math.round(24 * sc), W = Math.ceil(lebarPt * sc), H = Math.ceil(tinggiPt * sc) + jarak * (hal.length - 1);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  const teks = []; let oy = 0, k = 0;
+  for (const { p, tc } of hal) {
+    infoPdf(`⏳ Menggambar halaman ${HAL_PILIH[k++]}…`);
+    const vp = p.getViewport({ scale: sc }), pc = document.createElement("canvas");
+    pc.width = Math.ceil(vp.width); pc.height = Math.ceil(vp.height);
+    const px = pc.getContext("2d"); px.fillStyle = "#fff"; px.fillRect(0, 0, pc.width, pc.height);
+    await p.render({ canvasContext: px, viewport: vp }).promise;
+    x.drawImage(pc, 0, oy);
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const t = lib.Util.transform(vp.transform, it.transform), fh = Math.hypot(t[2], t[3]);
+      if (Math.abs(t[1]) > 0.05 * fh || fh < 2) continue;   // teks miring/vertikal dilewati
+      let nama = "";
+      try { if (p.commonObjs.has(it.fontName)) nama = p.commonObjs.get(it.fontName).name || ""; } catch (e) {}
+      const gaya = (tc.styles[it.fontName] || {}).fontFamily || "";
+      teks.push({ s: it.str, x: t[4], y: t[5] + oy, w: it.width * sc, h: fh, tebal: /bold|black|heavy|semibold|demi|extrab/i.test(nama + " " + gaya) });
+    }
+    oy += pc.height + jarak; pc.width = pc.height = 0; p.cleanup();
+  }
+  SUMBER = c; SUMBER_PDF = true; PDF_TEKS = adaTeks ? teks : null;
+  tampilHalaman();
+  infoPdf(`📄 PDF ${PDF.numPages} halaman` + (PDF.numPages > 1 ? ` · ${HAL_PILIH.length} dipilih (ketuk untuk memilih)` : "") +
+    (adaTeks ? " · <b>berisi teks asli</b> ✓" : " · hasil scan (gambar)"));
+  if (baru) resetPotong(true);
+  tandaiPilihan(); proses();
 }
 
 /* ===== potong manual ===== */
@@ -828,19 +1030,20 @@ function proses() {
   if (!SUMBER) return;
   const p = kotakPotong(), dots = DOTS[S.ukuran] || 384;
   const data = SUMBER.getContext("2d").getImageData(p.x, p.y, p.w, p.h);
-  const opt = { dots, target: +S.huruf, tebal: S.tebal, autoCrop: !!S.autoCrop };
+  const opt = { dots, target: +S.huruf, tebal: S.tebal, autoCrop: !!S.autoCrop }, m = modeAktif();
   let R;
-  try { R = S.mode === "persis" ? SusunUlang.caraLama(data, opt) : SusunUlang.susunUlang(data, opt); }
-  catch (e) { info("Gambar ini belum bisa diproses: " + esc(e.message)); return; }
+  try { R = m === "persis" ? SusunUlang.caraLama(data, opt) : m === "teks" ? susunTeksPdf(data, opt, p) : SusunUlang.susunUlang(data, opt); }
+  catch (e) { info("Gambar ini belum bisa diproses: " + esc(e.message)); console.error(e); return; }
   HASIL = R;
   kotakTerpakai = R.info.crop || null; gambarAsli();
   tampilkan(R);
   const cm = (R.height / 80).toFixed(1).replace(".", ",");
   const ket = [`Panjang kertas ± ${cm} cm`, `lebar cetak ${dots === 384 ? 48 : 72} mm`];
-  if (S.mode === "persis") ket.push(`huruf diperkecil ${Math.round((1 - R.info.scale) * 100)}%`);
-  else { if (R.info.gelap) ket.push("warna gelap dibalik"); if (R.info.rata) ket.push("cahaya foto diratakan"); }
+  if (m === "persis") ket.push(`huruf diperkecil ${Math.round((1 - R.info.scale) * 100)}%`);
+  else if (m === "teks") ket.push(`${R.info.baris} baris teks huruf printer` + (R.info.gambar ? ` + ${R.info.gambar} gambar` : ""), `data ± ${Math.max(1, Math.round(R.info.byte / 1024))} KB`);
+  else { if (R.info.gelap) ket.push("warna gelap dibalik"); if (R.info.rata) ket.push("cahaya foto diratakan"); if (R.info.miring) ket.push(`miring ${Math.abs(R.info.miring).toFixed(1).replace(".", ",")}° diluruskan`); }
   $("infoKertas").textContent = ket.join(" · ");
-  $("infoGambar").textContent = `${SUMBER.width} × ${SUMBER.height} px` + (S.autoCrop && R.info.crop && R.info.crop.auto ? " · kotak biru = bagian struk yang dipakai" : "");
+  $("infoGambar").textContent = (SUMBER_PDF ? "PDF dirender " : "") + `${SUMBER.width} × ${SUMBER.height} px` + (S.autoCrop && R.info.crop && R.info.crop.auto ? " · kotak biru = bagian struk yang dipakai" : "");
   $("btnPng").disabled = false; $("btnLangsung").disabled = !P.jenis || P.sibuk;
 }
 function tampilkan(R) {
@@ -856,6 +1059,203 @@ function simpanPng() {
   const pad = 8, c = document.createElement("canvas"); c.width = HASIL.width + pad * 2; c.height = HASIL.height + pad * 2;
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage($("pratinjau"), pad, pad);
   c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "struk-dari-gambar.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, "image/png");
+}
+
+/* ===== MODE "TEKS PDF + HURUF PRINTER" =====
+   Tata letak (baris, kolom, garis, logo/QR) dibaca oleh mesin Susun Ulang dari halaman yang dirender;
+   isi tulisannya diambil langsung dari teks PDF, lalu disusun ke 32 (58 mm) / 48 (80 mm) kolom huruf printer. */
+const KOLOM = { 384: 32, 576: 48 };
+function asciiAman(s) {
+  return String(s).replace(/[×✕]/g, "x").replace(/[\u2010-\u2015−]/g, "-").replace(/[·•]/g, "-").replace(/[\u00a0\u2000-\u200b\u202f]/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\u00b2/g, "2").replace(/\u00b3/g, "3")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7E]/g, "?");
+}
+// karakter yang tidak punya padanan huruf printer (mis. kode khusus font / emoji) → baris itu dicetak sebagai gambar
+const bisaTeks = t => [...t].every(c => (c >= " " && c <= "~") || asciiAman(c) !== "?");
+const median = a => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+function susunTeksPdf(img, opt, off) {
+  const an = SusunUlang.analisa(img, { ...opt, luruskan: false }), A = an.A, w = KOLOM[opt.dots] || 32, lebar = Math.max(1, A.CR - A.CL);
+  const peta = x => (x - A.CL) / lebar;            // posisi relatif 0..1 dalam lebar isi struk
+  const pakai = new Set();
+  const items = PDF_TEKS.map((t, i) => ({ ...t, i, x: t.x - off.x, y: t.y - off.y })).filter(t => t.x > -2 && t.y > 0 && t.x < img.width && t.y < img.height + 2);
+  const hMed = median(items.map(t => t.h)) || A.Hm;
+  // 1. tiap pita teks → baris-baris → segmen (kolom)
+  const unit = [];                                   // urutan isi: {jenis:'baris', segs} | {jenis:'garis', b} | {jenis:'gambar', b} | {jenis:'kosong'}
+  let bawahLalu = null;
+  for (const b of A.bands) {
+    if (bawahLalu !== null && b.top - bawahLalu > 1.1 * A.Hm && unit.length && unit[unit.length - 1].jenis !== "kosong") unit.push({ jenis: "kosong" });
+    bawahLalu = b.bot;
+    if (b.kind === "rule") { unit.push({ jenis: "garis", b }); continue; }
+    if (b.kind === "pic") { unit.push({ jenis: "gambar", b }); continue; }
+    const isi = items.filter(t => !pakai.has(t.i) && t.y >= b.top + 0.25 * (b.bot - b.top) && t.y <= b.bot + 0.25 * A.Hm && t.x + t.w >= b.x0 - 4 && t.x <= b.x1 + 4);
+    if (!isi.length || !isi.every(t => bisaTeks(t.s))) { isi.forEach(t => pakai.add(t.i)); unit.push({ jenis: "gambar", b }); continue; }   // tanpa data teks / ada karakter tak dikenal → gambar (disusun ulang)
+    isi.forEach(t => pakai.add(t.i));
+    isi.sort((a, c) => a.y - c.y || a.x - c.x);
+    const baris = [];
+    for (const t of isi) { const l = baris[baris.length - 1]; if (l && Math.abs(t.y - l.y) <= 0.45 * hMed) l.t.push(t); else baris.push({ y: t.y, t: [t] }); }
+    for (const l of baris) {
+      l.t.sort((a, c) => a.x - c.x);
+      const cw = median(l.t.map(t => t.w / Math.max(1, t.s.length))) || hMed * 0.5, segs = [];
+      for (const t of l.t) {
+        const g = segs[segs.length - 1], jarak = g ? t.x - g.b : 1e9;
+        if (g && jarak <= 0.9 * A.Hm) { g.teks += (jarak > 0.25 * cw && !/\s$/.test(g.teks) && !/^\s/.test(t.s) ? " " : "") + t.s; g.b = Math.max(g.b, t.x + t.w); g.n.push(t); }
+        else segs.push({ a: t.x, b: t.x + t.w, teks: t.s, n: [t] });
+      }
+      segs.forEach(g => {
+        g.teks = asciiAman(g.teks.replace(/\s+/g, " ").trim());
+        const nb = g.n.reduce((s, t) => s + (t.tebal ? t.s.length : 0), 0), nt = g.n.reduce((s, t) => s + t.s.length, 0);
+        g.tebal = nb > nt / 2; g.h = median(g.n.map(t => t.h));
+      });
+      const sg = segs.filter(g => g.teks);
+      if (sg.length) unit.push({ jenis: "baris", segs: sg });
+    }
+  }
+  // baris kosong hanya di antara teks (tidak perlu di sebelah garis atau gambar)
+  for (let i = unit.length - 1; i >= 0; i--) if (unit[i].jenis === "kosong" && (!unit[i - 1] || !unit[i + 1] || unit[i - 1].jenis !== "baris" || unit[i + 1].jenis !== "baris")) unit.splice(i, 1);
+  // garis tabel rapat (border di bawah tiap baris) membuang kertas: dalam deretan garis berjarak ≤2 baris, hanya garis terakhir yang dipakai
+  {
+    const idx = unit.map((u, i) => u.jenis === "garis" ? i : -1).filter(i => i >= 0), buang = new Set();
+    let mulai = 0;
+    for (let k = 1; k <= idx.length; k++) {
+      const rapat = k < idx.length && unit.slice(idx[k - 1] + 1, idx[k]).filter(u => u.jenis === "baris").length <= 2;
+      if (!rapat) { if (k - mulai >= 3) for (let q = mulai; q < k - 1; q++) buang.add(idx[q]); mulai = k; }   // hanya garis terakhir (penutup tabel) yang dipakai
+    }
+    for (let i = unit.length - 1; i >= 0; i--) if (buang.has(i)) unit.splice(i, 1);
+  }
+  // 2. jangkar tiap segmen: rata kiri / kanan / tengah (sama seperti mesin Susun Ulang)
+  const semua = unit.filter(u => u.jenis === "baris").flatMap(u => u.segs), tol = Math.max(4, 0.35 * A.Hm), tengah = (A.CL + A.CR) / 2;
+  for (const u of unit) if (u.jenis === "baris") u.segs.forEach((g, i) => {
+    const n = u.segs.length, c = (g.a + g.b) / 2;
+    if (Math.abs(g.a - A.CL) <= tol) { g.anc = "L"; g.ax = g.a; }
+    else if (Math.abs(g.b - A.CR) <= tol) { g.anc = "R"; g.ax = g.b; }
+    else if (n === 1 && Math.abs(c - tengah) <= tol) { g.anc = "C"; g.ax = c; }
+    else {
+      let l = 0, r = 0; for (const o of semua) { if (o === g) continue; if (Math.abs(o.a - g.a) <= tol) l++; if (Math.abs(o.b - g.b) <= tol) r++; }
+      if (r > l) { g.anc = "R"; g.ax = g.b; } else if (l > 0 || i === 0) { g.anc = "L"; g.ax = g.a; } else if (i === n - 1) { g.anc = "R"; g.ax = g.b; } else { g.anc = "C"; g.ax = c; }
+    }
+  });
+  // 3. tabel (≥3 kolom): lebar kolom = isi terpanjang, dipak dari kanan supaya angka lurus
+  const kol = [];
+  for (const u of unit) if (u.jenis === "baris" && u.segs.length >= 3) u.segs.forEach((g, i) => {
+    if (!i) return;
+    let k = kol.find(k => k.anc === g.anc && Math.abs(k.ax - g.ax) <= tol); if (!k) kol.push(k = { anc: g.anc, ax: g.ax, len: 0, n: 0 });
+    k.len = Math.max(k.len, g.teks.length); k.n++; g.kol = k;
+  });
+  const kolAktif = kol.filter(k => k.n >= 2).map(k => ({ ...k, ingin: k.anc === "R" ? Math.round(peta(k.ax) * w) : k.anc === "L" ? Math.round(peta(k.ax) * w) + k.len : Math.round(peta(k.ax) * w + k.len / 2) }));
+  kolAktif.sort((a, b) => b.ingin - a.ingin);
+  let batas = w; const posKol = new Map();
+  for (const k of kolAktif) { const kanan = Math.min(w, k.ingin, batas); posKol.set(kol.find(o => o.anc === k.anc && o.ax === k.ax), { kanan, kiri: kanan - k.len, anc: k.anc, len: k.len }); batas = kanan - k.len - 1; }
+  // 4. susun tiap baris ke w kolom (bungkus bila tidak muat)
+  const dok = [];
+  const pasang = segs => {
+    const n = segs.length, xs = [], tetap = [];
+    segs.forEach((g, i) => {
+      const L = g.teks.length, pk = g.kol && posKol.get(g.kol);
+      let x;
+      if (pk) { x = pk.anc === "R" ? pk.kanan - L : pk.anc === "L" ? pk.kiri : pk.kiri + Math.floor((pk.len - L) / 2); tetap[i] = true; }
+      else x = g.anc === "L" ? Math.round(peta(g.a) * w) : g.anc === "R" ? Math.round(peta(g.b) * w) - L : Math.round(peta((g.a + g.b) / 2) * w - L / 2);
+      xs[i] = Math.max(0, Math.min(w - L, x));
+    });
+    for (let i = 1; i < n; i++) { const perlu = xs[i - 1] + segs[i - 1].teks.length + 1; if (xs[i] < perlu) { if (tetap[i]) return null; xs[i] = perlu; } }
+    if (xs[n - 1] + segs[n - 1].teks.length > w) {
+      xs[n - 1] = w - segs[n - 1].teks.length;
+      for (let i = n - 2; i >= 0; i--) { const lim = xs[i + 1] - 1 - segs[i].teks.length; if (xs[i] > lim) xs[i] = lim; }
+    }
+    return xs[0] < 0 ? null : xs;
+  };
+  const tulisBaris = (segs, xs) => {
+    const ch = Array(w).fill(" "), tb = Array(w).fill(false);
+    segs.forEach((g, i) => { for (let k = 0; k < g.teks.length && xs[i] + k < w; k++) { ch[xs[i] + k] = g.teks[k]; tb[xs[i] + k] = g.tebal; } });
+    const runs = []; for (let k = 0; k < w; k++) { const r = runs[runs.length - 1]; if (r && r.tebal === tb[k]) r.t += ch[k]; else runs.push({ t: ch[k], tebal: tb[k] }); }
+    dok.push({ runs });
+  };
+  const bungkus = (t, n) => { const out = []; let cur = ""; for (const kata of t.split(" ")) { if (!cur) cur = kata; else if ((cur + " " + kata).length <= n) cur += " " + kata; else { out.push(cur); cur = kata; } while (cur.length > n) { out.push(cur.slice(0, n)); cur = cur.slice(n); } } if (cur) out.push(cur); return out; };
+  const sendiri = (g, w2, besar) => bungkus(g.teks, w2).forEach(t => {
+    const x = g.anc === "R" ? w2 - t.length : g.anc === "C" ? Math.floor((w2 - t.length) / 2) : 0;
+    if (besar) dok.push({ runs: [{ t: " ".repeat(Math.max(0, x)) + t, tebal: g.tebal }], tinggi: 2, lebar: besar === 2 ? 2 : 1 });
+    else tulisBaris([{ ...g, teks: t }], [x]);
+  });
+  let nBaris = 0, nGambar = 0;
+  for (const u of unit) {
+    if (u.jenis === "kosong") { dok.push({ runs: [{ t: "", tebal: false }] }); continue; }
+    if (u.jenis === "garis") {
+      const b = u.b, penuh = (b.x1 - b.x0) >= 0.8 * lebar, a = penuh ? 0 : Math.max(0, Math.round(peta(b.x0) * w)), z = penuh ? w : Math.min(w, Math.round(peta(b.x1) * w));
+      dok.push({ runs: [{ t: " ".repeat(a) + "-".repeat(Math.max(1, z - a)), tebal: false }] }); continue;
+    }
+    if (u.jenis === "gambar") { const r = SusunUlang.susunPita(an, u.b); dok.push({ raster: r }); dok.push({ feed: 6 }); nGambar++; continue; }
+    nBaris++;
+    let segs = u.segs;
+    // judul besar (huruf ≥1,6× ukuran biasa, satu kolom): dicetak 2× tinggi, juga 2× lebar bila muat
+    if (segs.length === 1 && segs[0].h >= 1.6 * hMed) { const g = segs[0]; sendiri(g, g.teks.length * 2 <= w ? Math.floor(w / 2) : w, g.teks.length * 2 <= w ? 2 : 1); continue; }
+    while (segs.length) {
+      const xs = pasang(segs);
+      if (xs) { tulisBaris(segs, xs); break; }
+      const g0 = segs[0], bs = g0.h >= 1.6 * hMed ? (g0.teks.length * 2 <= w ? 2 : 1) : 0;
+      sendiri(g0, bs === 2 ? Math.floor(w / 2) : w, bs); segs = segs.slice(1);   // tidak muat: kolom pertama di baris sendiri, sisanya di bawahnya
+    }
+  }
+  const kanvas = dokTeksKeKanvas(dok, opt.dots), d = kanvas.getContext("2d").getImageData(0, 0, kanvas.width, kanvas.height).data, bits = new Uint8Array(kanvas.width * kanvas.height);
+  for (let i = 0; i < bits.length; i++) bits[i] = d[i * 4] < 128 ? 1 : 0;
+  const byte = dokTeksKeEscPos(dok, { salinan: 1, feed: +S.pFeed }).length;
+  return { width: kanvas.width, height: kanvas.height, bits, dok, info: { crop: an.box, baris: nBaris, gambar: nGambar, byte, gelap: an.gelap, rata: an.rata } };
+}
+
+/* huruf pratinjau 12×24 titik (seukuran Font A printer); hasil cetak memakai huruf bawaan printer */
+const HURUF_HEX = "0000000000000000000000000000000000000000000000000000000000000000000000000000600600600600600600600600600600600600000000000600600600000000000000001981981981981981981981900000000000000000000000000000000000000000000000000000000c80880880883fc3fe0981981901107fc3fc1101303303200200000000000000000600601f83fc36c36c3603601e01f807c06c06426666436c3fc1f80600600000000000000003047846cc4c84d84d06f07a03e007c05e0f60b21b213233621e20c0000000000000000000600f01981981181901f01e01c83cc2cc6686786386383383fe1c60000000000000000600600600600600600600600000000000000000000000000000000000000000000000000300300600600400c00c00c00c00c00800800800800c00c00c00c00c00600600600300300c00c00600600600300300300300300300100300300300300300300300600600600c00c00600601681f80f00600f00900900000000000000000000000000000000000000000000000000000000000600600600600603fc3fc0600600600600600000000000000000000000000000000000000000000000000000000000000000000000e00c00c00c00801801801000000000000000000000000000000000000003fc3fc00000000000000000000000000000000000000000000000000000000000000000000000000000006006006006000000000000000000c00c0180180180300300300600600400c00c00801801801003003000000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f00000000000000000000200600e03e03a00200200200200200200200200200200703fc3fc0000000000000000000f01f819830c30c00c00c0180180300700e00c01801803803fc3fc0000000000000000000f01f819830c30c00c00803807007801c00c00c30c30c39c1f80f00000000000000000000100380380780780580d80981981183183183fc3fc0180180180100000000000000000001f81f83803003003003603f83f830c00c00c00c30c30c3981f80f00000000000000000000700f81d818c1003003703f839830c30c30c30c30c18c1980f80700000000000000000003fc3fc00c0080180180300300200600600600400c00c00c00c00c00000000000000000000f01f819830c30c30c3081f80f01f830c30c30c30c30c39c1f80f00000000000000000000e01f819831830c30c30c30c30c19c1fc0ec00c00c3181981f00e00000000000000000000000000000000600600600600000000000000000000600600600600000000000000000000000000000000600600600600000000000000000000600600600c00c00c00c008000000000000000000c01c0780e03c03003003c01e007801c00c0000000000000000000000000000000000000000003fc3fc0000000000003fc3fc0000000000000000000000000000000000000000003003801e007003c00c00c03c0701e03803000000000000000000000000000000f01f839830c30c20c00c0180380300600600400000000c00c00400000000000000000f01d818c30430427e2de69e79e79a7967967167967b47b42d82003003081f80f00000000000600600f00f00f00901981981981981983fc3fc30c2046066064020000000000000000003e03f83f830c30c30c30c3383f03f830c30c30630430c3fc3f83e00000000000000000000701f81dc38c30c30030030030030030030030430c38c1dc0f80700000000000000000003c03f03f831830c30c30c30c30c30c30c30c30c30c3183f83f03c00000000000000000003fc3fc3fc3003003003003003f83f83003003003003003fc3fc3fc0000000000000000001fc3fc3fc3003003003003003003fc3fc3003003003003003001000000000000000000000701f81d838c30c30030030033c33c33c30c30c30c38c1dc0f807000000000000000000030830c30c30c30c30c30c3fc3fc3fc30c30c30c30c30c30c30c30c0000000000000000001f83f81f80600600600600600600600600600600600601f83f81f80000000000000000000780780780180180180180180180180180180183183181b81f00e000000000000000000030430c3183183303303603e03e03e03b033031831831c30c30e3060000000000000000001001801801801801801801801801801801801801801801fc1fc1fc00000000000000000030c30c39c39c39c39c2fc2fc2fc26c26c26c20c20c20c20c20c20400000000000000000030838c38c38c38c3cc3cc34c36c36c32c33c33c33c31c31c31c30c0000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f00000000000000000003e03f83fc30c30c30c30c30c31c3f83f03003003003003003003000000000000000000000f01f819830c30c30c30c30c30c30c30c30c30c30c30c1981f80f006003003c01c0080003e03f83fc30c30c30c30c30c3f83f833033031831831830c30c3040000000000000000000f01f839c30c30c3003001c01f007801c00c00c20c30c39c1f80f00000000000000000003fc7fe3fc06006006006006006006006006006006006006006006000000000000000000030c30c30c30c30c30c30c30c30c30c30c30c30c30c30c3981f80f000000000000000000060660660630c30c30c30c1181981981980900f00f00f00600600600000000000000000004026066066066066066662642642f43fc3fc39c39c39c39c39c10800000000000000000020430c30c1981980f00f00e00600600f00f019819830c30c30c20400000000000000000020460c30c30c1981980b00f00f00600600600600600600600600600000000000000000003fc3fc3fc00c0180180300300600600c00c01803803003fc7fe3fc0000000000000000f80f80c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00c00f80f83003001001801800c00c00c006006006003003001001801800800c00c0000000000000001f01f00300300300300300300300300300300300300300300300300300300300301f01f00000600600f00f00b009019819810810830c30c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007fe0000000000c00600200000000000000000000000000000000000000000000000000000000000000000000000000000601f01f83181180180f81f83183183183183383ee1cc0000000000000003003003003003203783f838c30c30c30c30c30c30c30c38c3983f81700000000000000000000000000000600f81f830c30c30030030030030030c30c1981f80f000000000000000000c00c00c00c00c1ec1fc31c30c30c30c30c30c30c30c31c39c1fc0e80000000000000000000000000000600f01f830c30c30c3fc3fc30030030030c19c1f80f000000000000000007c07c0c00c00c03fc3fc0c00c00c00c00c00c00c00c00c00c00c00c00000000000000000000000000000001ec1fc31c30c30c30c30c30c30c30c31c1fc1ec04c00c1081981f80f03003003003003203783f838c30c30c30c30c30c30c30c30c30c30c1080000000000000000600600000000001e01e00600600600600600600600600600603fc3fc0000000000000000300300000000001f01f00300300300300300300300300300300300300300300703e03c018018018018018018c1981981b01e01e01e01e01b01b019819818c10c0000000000000001e01e006006006006006006006006006006006006006006007003c01c0000000000000000000000000000083dc3fc36c3642642642642642642642642642642640000000000000000000000000000203783f838c30c30c30c30c30c30c30c30c30c30c1080000000000000000000000000000600f01f830c30c30c30c30c30c30c30c30c1981f80f00000000000000000000000000000203783f838c30c30c30c30c30c30c30c38c3983f83703003003003003000000000000000001ec1fc31c30c30c30c30c30c30c30c31c39c1fc0ec00c00c00c00c00c0000000000000181bc1fc1c01c01801801801801801801801801800800000000000000000000000000000000f01f81081001801e00f007801c00c30c3181f80f00000000000000000000800c00c00c03f81f80c00c00c00c00c00c00c00c00c00c80f807800000000000000000000000000000030c30c30c30c30c30c30c30c30c30c31c19c1fc0e800000000000000000000000000000030c30c30c30c1181981981980b00f00f00e00600600000000000000000000000000000006066066066466642642f43fc3bc39c39c39c39c10800000000000000000000000000000030c1181981900f00e00600e00f019019811830c20400000000000000000000000000000020430c30c30c1081981981980d00f00f00600600600600400c03803800000000000000003fc1f80180100300600600c00c01801803003fc3fc00000000000000003c07c0600600600600600600600600c01801c00c006006006006006006006006007c03c0600600600600600600600600600600600600600600600600600600600600600600600603c03e00600600600600600600600600300180380300600600600600600600600603e03c00000000000000000000000001803e427c018000000000000000000000000000000000000";
+const HURUF = Array.from({ length: 95 }, (_, c) => Uint16Array.from({ length: 24 }, (_, r) => parseInt(HURUF_HEX.substr((c * 24 + r) * 3, 3), 16)));
+const glyph = ch => { const c = ch.charCodeAt(0); return HURUF[(c >= 32 && c <= 126 ? c : 63) - 32]; };
+const TINGGI_BARIS = 32;
+function dokTeksKeKanvas(dok, dots) {
+  let H = 4;
+  dok.forEach(it => { H += it.runs ? (it.tinggi === 2 ? 56 : TINGGI_BARIS) : it.raster ? it.raster.height : it.feed || 0; });
+  const c = document.createElement("canvas"); c.width = dots; c.height = H + 4;
+  const x = c.getContext("2d"), img = x.createImageData(dots, c.height), p = img.data; p.fill(255);
+  const hitam = (xx, yy) => { if (xx >= 0 && xx < dots && yy >= 0 && yy < c.height) { const k = (yy * dots + xx) * 4; p[k] = p[k + 1] = p[k + 2] = 0; } };
+  let y = 4;
+  for (const it of dok) {
+    if (it.runs) {
+      const ty = it.tinggi === 2 ? 2 : 1, lx = it.lebar === 2 ? 2 : 1; let col = 0;
+      for (const r of it.runs) for (const ch of r.t) {
+        if (ch !== " ") { const g = glyph(ch); for (let rr = 0; rr < 24; rr++) { let bit = g[rr]; if (r.tebal) bit |= bit >> 1; if (!bit) continue; for (let k = 0; k < 12; k++) if (bit & (0x800 >> k)) for (let a = 0; a < lx; a++) for (let s2 = 0; s2 < ty; s2++) hitam(col * 12 * lx + k * lx + a, y + rr * ty + s2); } }
+        col++;
+      }
+      y += it.tinggi === 2 ? 56 : TINGGI_BARIS;
+    } else if (it.raster) { const r = it.raster; for (let yy = 0; yy < r.height; yy++) for (let xx = 0; xx < r.width; xx++) if (r.bits[yy * r.width + xx]) hitam(xx, y + yy); y += r.height; }
+    else if (it.feed) y += it.feed;
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+function dokTeksKeEscPos(dok, o) {
+  const b = [], raw = (...v) => v.forEach(z => b.push(z & 255)), maju = n => { while (n > 0) { const k = Math.min(255, n); raw(0x1B, 0x4A, k); n -= k; } };
+  for (let s = 0; s < (o.salinan || 1); s++) {
+    raw(0x1B, 0x40, 0x1B, 0x4D, 0, 0x1B, 0x33, TINGGI_BARIS, 0x1B, 0x61, 0);
+    for (const it of dok) {
+      if (it.runs) {
+        const n = (it.lebar === 2 ? 0x10 : 0) | (it.tinggi === 2 ? 0x01 : 0);
+        if (n) raw(0x1B, 0x33, 56, 0x1D, 0x21, n);
+        let tebal = false;
+        const teks = it.runs.map(r => r.t).join("").replace(/\s+$/, "");
+        let k = 0;
+        for (const r of it.runs) for (const ch of r.t) {
+          if (k++ >= teks.length) break;
+          if (r.tebal !== tebal && ch !== " ") { tebal = r.tebal; raw(0x1B, 0x45, tebal ? 1 : 0); }
+          b.push(ch.charCodeAt(0));
+        }
+        raw(0x0A); if (tebal) raw(0x1B, 0x45, 0);
+        if (n) raw(0x1D, 0x21, 0, 0x1B, 0x33, TINGGI_BARIS);
+      } else if (it.raster) {
+        const r = it.raster, wB = r.width >> 3;
+        for (let y0 = 0; y0 < r.height; y0 += 24) {
+          const n = Math.min(24, r.height - y0);
+          raw(0x1D, 0x76, 0x30, 0, wB & 255, wB >> 8, n & 255, n >> 8);
+          for (let y = y0; y < y0 + n; y++) for (let xb = 0; xb < wB; xb++) { let v = 0; for (let q = 0; q < 8; q++) if (r.bits[y * r.width + xb * 8 + q]) v |= 0x80 >> q; b.push(v); }
+        }
+      } else if (it.feed) maju(it.feed);
+    }
+    maju(16 + (o.feed || 0));
+    if (o.potong) raw(0x1D, 0x56, 0x42, 0);
+  }
+  return new Uint8Array(b);
 }
 
 /* ===== ESC/POS: gambar raster GS v 0 per pita 24 baris =====
@@ -898,7 +1298,8 @@ async function cetak() {
   try {
     statusPrinter(`Mencetak ke ${P.nama}…`, "busy");
     const t0 = performance.now();
-    await kirim(keEscPos(HASIL, { salinan: +$("salinan").value, feed: +S.pFeed, potong: S.pCut }), f => isi.style.width = Math.round(f * 100) + "%");
+    const o = { salinan: +$("salinan").value, feed: +S.pFeed, potong: S.pCut };
+    await kirim(HASIL.dok ? dokTeksKeEscPos(HASIL.dok, o) : keEscPos(HASIL, o), f => isi.style.width = Math.round(f * 100) + "%");
     await tidur(300);   // potongan terakhir sudah dikonfirmasi printer; jeda kecil saja
     isi.style.width = "100%"; P.sibuk = false;
     statusPrinter(`Terhubung: ${P.nama} – selesai mencetak (${Math.round((performance.now() - t0) / 1000)} detik)`, "on");
